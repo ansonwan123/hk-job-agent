@@ -1,0 +1,37 @@
+{
+  "fullName": "Your Name",
+  "headline": "AI graduate candidate for machine learning roles",
+  "location": "Hong Kong",
+  "email": "you@example.com",
+  "phone": "+852 0000 0000",
+  "yearsOfExperience": 0,
+  "skills": [
+    "ai",
+    "deep learning",
+    "llm",
+    "machine learning",
+    "nlp",
+    "python",
+    "sql",
+    "typescript"
+  ],
+  "industries": ["Technology"],
+  "achievements": [
+    "Built AI-powered applications with LLM integration and structured evaluation"
+  ],
+  "education": [
+    {
+      "degree": "Master of Science in Artificial Intelligence",
+      "school": "Example University",
+      "period": "2025-2027"
+    }
+  ],
+  "evidence": [
+    "Paste directly verifiable claims quoted from your CV here"
+  ],
+  "targetRoles": [
+    "AI Engineer",
+    "Machine Learning Engineer",
+    "LLM Developer"
+  ]
+}

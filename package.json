@@ -1,0 +1,32 @@
+{
+  "name": "hk-job-agent",
+  "version": "1.0.0",
+  "description": "Autonomous JobsDB (Hong Kong) job application agent: scrape, screen, and submit applications through the Chrome DevTools Protocol.",
+  "main": "lib/apply-flow.js",
+  "bin": {
+    "hk-job-apply": "apply.js"
+  },
+  "scripts": {
+    "apply": "node apply.js",
+    "apply:dry": "node apply.js --dry-run",
+    "scrape": "node jobsdb_automator.js",
+    "check": "node --check apply.js && node --check lib/cdp-client.js && node --check lib/apply-flow.js && node --check jobsdb_automator.js && node --check jobsdb_auto.js && node --check jobsdb_resume.js",
+    "test": "npm run check"
+  },
+  "keywords": [
+    "jobsdb",
+    "job-search",
+    "automation",
+    "cdp",
+    "chrome-devtools-protocol",
+    "hong-kong"
+  ],
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.21.0"
+  }
+}

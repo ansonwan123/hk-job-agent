@@ -1,0 +1,45 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.py[cod]
+
+# Your real candidate profile (contains personal contact details)
+candidate-profile.json
+
+# Local config (paths, recipient addresses)
+config.json
+
+# Runtime state and ledgers
+applications.json
+sent-applications.json
+sent-applications.log.jsonl
+rejected-leads.json
+rejected-leads.log.jsonl
+send-queue.json
+scraper_status.json
+searched-jobs.json
+*.log
+*.log.jsonl
+logs/
+
+# Scraped data
+all_batch_jobs.json
+additional_jobs.json
+initial_jobs.json
+batch_jobs_*.json
+job-leads.json
+found-jobs-*.json
+pool-batch*.json
+submissions-*.json
+
+# Secrets — never commit
+.env
+*.pem
+*.key
+external-accounts-pw.txt
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
