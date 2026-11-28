@@ -1,5 +1,60 @@
 # hk-job-agent
 
+**An agent application for job hunting.** A model sits in the middle: it decides
+which sites to search, in which language, and which results are worth keeping.
+The site adapters and the CDP apply engine are just its hands.
+
+The original JobsDB apply engine (`apply.js` + `lib/`, 150+ verified submissions)
+is still here and is now one of the tools the agent can call.
+
+---
+
+## Quick start (agent app)
+
+```bash
+node bin/hk-job-agent.mjs doctor      # node / chrome / key / CDP 逐项检查
+node bin/hk-job-agent.mjs key sk-...  # DeepSeek 或任意 OpenAI 兼容 key
+node bin/hk-job-agent.mjs start       # http://127.0.0.1:8787
+```
+
+界面上两个入口：
+
+- **搜索** — 关键词直查（快、确定）
+- **AI 搜索** — 一句话交给模型，它自己决定查哪个站、用什么词、保留哪些，并写出筛选理由
+
+来源：JobsDB（HK）、Boss直聘、宇树、腾讯、美团、Greenhouse、Ashby、Lever。
+JobsDB/Boss 走浏览器 CDP；其余是公开 JSON。
+
+### 挂到 agent harness 里
+
+```bash
+node bin/hk-job-agent.mjs mcp
+```
+
+打印 MCP server 的启动参数和一段可直接安装的 bundle patch。装好后你的 agent
+多出 `search_jobs / saved_jobs / apply_job / contact_job / ledger / list_skills / read_skill`
+这些工具，并且能读到随包分发的三份实测文档：
+
+| skill | 内容 |
+|---|---|
+| `skills/boss-zhipin-jobs.md` | 选择器、字体混淆的薪资、聊天页会挂、打招呼流程 |
+| `skills/jobsdb-apply.md` | apply funnel、问卷答案、Cloudflare 交接、外部 ATS 识别 |
+| `skills/cn-company-careers.md` | 用 CDP 抓 XHR 找一家公司的招聘接口（宇树已通） |
+
+### 省不掉的前置
+
+- **Node ≥ 22.5**（用了 `node:sqlite`）
+- **Chrome**：JobsDB/Boss 需要一个开了 `--remote-debugging-port` 的窗口，服务会自动拉起
+- **登录**：在那个窗口里登一次；Boss 要 +86 手机号 + 实名
+- **Cloudflare**：JobsDB 出验证时服务等 2 分钟，点完自动继续
+- **key**：只有"内置模型"模式需要；用 harness 的模型则不需要
+
+数据全在本机 `app/data/jobs.db`（岗位、来源记录、投递账本）。
+
+---
+
+## 原先的 CDP apply engine
+
 An autonomous job-application agent for **JobsDB** (Hong Kong). It scrapes postings,
 screens them against a candidate profile, and submits applications through the
 **Chrome DevTools Protocol** against a Chromium you are already logged into.

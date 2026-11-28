@@ -1,0 +1,232 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+let db;
+let S;
+
+export function init(path) {
+  mkdirSync(dirname(path), { recursive: true });
+  db = new DatabaseSync(path);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS clusters (
+      fingerprint TEXT PRIMARY KEY,
+      title       TEXT,
+      company     TEXT,
+      location    TEXT,
+      first_seen  TEXT,
+      last_seen   TEXT
+    );
+    CREATE TABLE IF NOT EXISTS postings (
+      id             TEXT PRIMARY KEY,
+      source         TEXT,
+      source_id      TEXT,
+      cluster        TEXT,
+      title          TEXT,
+      company        TEXT,
+      location       TEXT,
+      salary         TEXT,
+      url            TEXT,
+      posted         TEXT,
+      description    TEXT,
+      requisition_id TEXT,
+      first_seen     TEXT,
+      last_seen      TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_postings_cluster ON postings(cluster);
+    CREATE TABLE IF NOT EXISTS runs (
+      id      INTEGER PRIMARY KEY AUTOINCREMENT,
+      at      TEXT,
+      query   TEXT,
+      sources TEXT,
+      found   INTEGER,
+      fresh   INTEGER
+    );
+
+    -- Ledger: one row per attempt, append-only. "Latest row per fingerprint"
+    -- is the state; history is kept for audit and for retry decisions.
+    CREATE TABLE IF NOT EXISTS applications (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      fingerprint TEXT NOT NULL,
+      source      TEXT NOT NULL,
+      job_id      TEXT,
+      mode        TEXT NOT NULL,   -- dry-run | submit
+      status      TEXT NOT NULL,   -- review | submitted | failed | login-required | ...
+      path        TEXT,
+      steps       TEXT,            -- JSON array of funnel steps
+      answers     TEXT,            -- JSON snapshot of what was asserted
+      screenshot  TEXT,
+      error       TEXT,
+      at          TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_apps_fp ON applications(fingerprint, id DESC);
+  `);
+  S = {
+    getPosting: db.prepare('SELECT first_seen FROM postings WHERE id = ?'),
+    insertPosting: db.prepare(`INSERT INTO postings
+      (id, source, source_id, cluster, title, company, location, salary, url, posted, description, requisition_id, first_seen, last_seen)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    touchPosting: db.prepare('UPDATE postings SET last_seen = ? WHERE id = ?'),
+    getCluster: db.prepare('SELECT * FROM clusters WHERE fingerprint = ?'),
+    insertCluster: db.prepare('INSERT INTO clusters (fingerprint, title, company, location, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?)'),
+    touchCluster: db.prepare('UPDATE clusters SET last_seen = ? WHERE fingerprint = ?'),
+    insertRun: db.prepare('INSERT INTO runs (at, query, sources, found, fresh) VALUES (?, ?, ?, ?, ?)'),
+    recentClusters: db.prepare('SELECT * FROM clusters ORDER BY last_seen DESC LIMIT ?'),
+    searchClusters: db.prepare('SELECT * FROM clusters WHERE title LIKE ? OR company LIKE ? ORDER BY last_seen DESC LIMIT ?'),
+    postingsByCluster: db.prepare('SELECT source, source_id, url, posted, salary FROM postings WHERE cluster = ? ORDER BY source'),
+    counts: db.prepare('SELECT (SELECT COUNT(*) FROM clusters) AS clusters, (SELECT COUNT(*) FROM postings) AS postings'),
+    sourcesSeen: db.prepare('SELECT source, COUNT(*) AS n FROM postings GROUP BY source ORDER BY n DESC'),
+    recentRuns: db.prepare('SELECT * FROM runs ORDER BY id DESC LIMIT ?'),
+
+    insertApp: db.prepare(`INSERT INTO applications
+      (fingerprint, source, job_id, mode, status, path, steps, answers, screenshot, error, at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    latestApp: db.prepare('SELECT * FROM applications WHERE fingerprint = ? ORDER BY id DESC LIMIT 1'),
+    recentApps: db.prepare('SELECT * FROM applications ORDER BY id DESC LIMIT ?'),
+    appsFor: db.prepare('SELECT * FROM applications WHERE fingerprint = ? ORDER BY id DESC LIMIT 20'),
+    appStats: db.prepare(`SELECT status, COUNT(*) AS n FROM applications
+      WHERE id IN (SELECT MAX(id) FROM applications GROUP BY fingerprint) GROUP BY status`),
+    contactsSince: db.prepare("SELECT COUNT(*) AS n FROM applications WHERE mode = 'contact' AND status = 'contacted' AND at >= ?"),
+  };
+}
+
+export function upsert(jobs) {
+  const now = new Date().toISOString();
+  const fresh = [];
+  db.exec('BEGIN');
+  try {
+    for (const j of jobs) {
+      if (S.getPosting.get(j.id)) {
+        S.touchPosting.run(now, j.id);
+        continue;
+      }
+      fresh.push(j.id);
+      S.insertPosting.run(j.id, j.source, j.sourceId, j.cluster, j.title, j.company, j.location, j.salary, j.url, j.posted, j.description, j.requisitionId, now, now);
+      if (!S.getCluster.get(j.cluster)) {
+        S.insertCluster.run(j.cluster, j.title, j.company, j.location, now, now);
+      } else {
+        S.touchCluster.run(now, j.cluster);
+      }
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return { fresh };
+}
+
+export function recordRun({ query, sources, found, fresh }) {
+  S.insertRun.run(new Date().toISOString(), query, sources, found, fresh);
+}
+
+function hydrate(rows) {
+  return rows.map((c) => ({
+    fingerprint: c.fingerprint,
+    title: c.title,
+    company: c.company,
+    location: c.location,
+    firstSeen: c.first_seen,
+    lastSeen: c.last_seen,
+    postings: S.postingsByCluster.all(c.fingerprint).map((p) => ({
+      source: p.source,
+      sourceId: p.source_id,
+      url: p.url,
+      posted: p.posted,
+      salary: p.salary,
+    })),
+    application: hydrateApp(S.latestApp.get(c.fingerprint)),
+  }));
+}
+
+function hydrateApp(a) {
+  if (!a) return null;
+  return {
+    id: a.id,
+    mode: a.mode,
+    status: a.status,
+    path: a.path,
+    steps: a.steps ? JSON.parse(a.steps) : [],
+    answers: a.answers ? JSON.parse(a.answers) : null,
+    screenshot: a.screenshot,
+    error: a.error,
+    at: a.at,
+  };
+}
+
+export function listClusters({ limit = 100, q = '' } = {}) {
+  const rows = q ? S.searchClusters.all(`%${q}%`, `%${q}%`, limit) : S.recentClusters.all(limit);
+  return hydrate(rows);
+}
+
+/** Same order as `ids`, skipping fingerprints not in the DB. */
+export function clustersByIds(ids) {
+  const rows = [];
+  const seen = new Set();
+  for (const f of ids) {
+    if (seen.has(f)) continue;
+    seen.add(f);
+    const row = S.getCluster.get(f);
+    if (row) rows.push(row);
+  }
+  return hydrate(rows);
+}
+
+export function postingFor(fingerprint, source) {
+  return S.postingsByCluster.all(fingerprint).find((p) => p.source === source) || null;
+}
+
+export function recordApplication(app) {
+  const now = new Date().toISOString();
+  S.insertApp.run(
+    app.fingerprint,
+    app.source || 'jobsdb',
+    app.jobId || null,
+    app.mode,
+    app.status,
+    app.path || null,
+    app.steps ? JSON.stringify(app.steps) : null,
+    app.answers ? JSON.stringify(app.answers) : null,
+    app.screenshot || null,
+    app.error || null,
+    now
+  );
+  const row = S.latestApp.get(app.fingerprint);
+  return hydrateApp(row);
+}
+
+/** Ledger rule: an attempt in these states blocks another one unless forced. */
+export const ACTIVE_STATUSES = new Set(['review', 'submitted']);
+
+export function latestApplication(fingerprint) {
+  return hydrateApp(S.latestApp.get(fingerprint));
+}
+
+export function applicationHistory(fingerprint) {
+  return S.appsFor.all(fingerprint).map(hydrateApp);
+}
+
+/** How many contacts were sent since local midnight. */
+export function contactsToday() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return S.contactsSince.get(d.toISOString()).n;
+}
+
+export function ledger() {
+  return {
+    recent: S.recentApps.all(200).map(hydrateApp),
+    byStatus: S.appStats.all(),
+  };
+}
+
+export function stats() {
+  const c = S.counts.get();
+  return {
+    clusters: c.clusters,
+    postings: c.postings,
+    bySource: S.sourcesSeen.all(),
+    runs: S.recentRuns.all(10),
+  };
+}

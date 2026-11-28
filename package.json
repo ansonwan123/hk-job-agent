@@ -1,12 +1,15 @@
 {
   "name": "hk-job-agent",
-  "version": "1.0.0",
-  "description": "Autonomous JobsDB (Hong Kong) job application agent: scrape, screen, and submit applications through the Chrome DevTools Protocol.",
+  "version": "1.1.0",
+  "description": "Agent-driven job search for Hong Kong / mainland China: an LLM plans, a local tool server executes, and the agent brings its own skills. Ships a web UI, MCP tools and the original CDP apply engine.",
   "main": "lib/apply-flow.js",
   "bin": {
-    "hk-job-apply": "apply.js"
+    "hk-job-apply": "apply.js",
+    "hk-job-agent": "bin/hk-job-agent.mjs"
   },
   "scripts": {
+    "start": "node bin/hk-job-agent.mjs start",
+    "doctor": "node bin/hk-job-agent.mjs doctor",
     "apply": "node apply.js",
     "apply:dry": "node apply.js --dry-run",
     "scrape": "node jobsdb_automator.js",
@@ -15,7 +18,11 @@
   },
   "keywords": [
     "jobsdb",
+    "boss",
     "job-search",
+    "agent",
+    "llm",
+    "mcp",
     "automation",
     "cdp",
     "chrome-devtools-protocol",
@@ -23,8 +30,17 @@
   ],
   "license": "MIT",
   "type": "commonjs",
+  "files": [
+    "app",
+    "bin",
+    "skills",
+    "lib",
+    "apply.js",
+    "templates",
+    "README.md"
+  ],
   "engines": {
-    "node": ">=18"
+    "node": ">=22.5"
   },
   "dependencies": {
     "ws": "^8.21.0"
