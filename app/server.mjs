@@ -194,6 +194,12 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    if (url.pathname === '/api/clean' && req.method === 'POST') {
+      const b = await body(req).catch(() => ({}));
+      const cleared = store.clearJobs({ applications: b.applications === true });
+      return json(res, 200, { cleared });
+    }
+
     if (url.pathname === '/api/jobs' && req.method === 'GET') {
       const limit = Number(url.searchParams.get('limit') || 100);
       const q = url.searchParams.get('q') || '';

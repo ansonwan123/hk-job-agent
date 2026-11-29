@@ -44,10 +44,12 @@ const TOOLS = {
     },
     run: async ({ query, source }) => {
       const body = { q: query, sources: source ? [source] : undefined };
+      const t0 = Date.now();
       const r = await api('/api/search', { method: 'POST', body: JSON.stringify(body) });
       return {
         found: r.found,
-        sources: (r.sources || []).map((s) => ({ id: s.id, status: s.status, n: s.found, error: s.error, human: s.needsHuman && s.needsHuman.reason })),
+        ms: r.ms ?? Date.now() - t0,
+        sources: (r.sources || []).map((s) => ({ id: s.id, status: s.status, n: s.found, ms: s.ms, error: s.error, human: s.needsHuman && s.needsHuman.reason })),
         jobs: (r.jobs || []).slice(0, 40).map(summarize),
       };
     },

@@ -164,6 +164,7 @@
     <span id="summary">—</span>
     <div class="spacer"></div>
     <button id="saved" class="mini">本地库</button>
+    <button id="clear" class="mini">清空</button>
     <input id="filter" placeholder="过滤已加载的结果…" />
   </div>
 
@@ -425,6 +426,24 @@ async function runAI() {
 $('#ai').onclick = runAI;
 $('#goal').addEventListener('keydown', (e) => { if (e.key === 'Enter') runAI(); });
 $('#saved').onclick = loadSaved;
+
+$('#clear').onclick = async () => {
+  const ok = confirm('清空已找到的岗位？\n\n会删除：岗位库 + 来源记录 + 搜索历史\n会保留：投递账本（避免重复投递）');
+  if (!ok) return;
+  try {
+    const r = await fetch('/api/clean', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    }).then((x) => x.json());
+    state.jobs = [];
+    $('#summary').innerHTML = `已清空：<b>${r.cleared.postings}</b> 条来源记录 / <b>${r.cleared.clusters}</b> 个岗位（账本保留）`;
+    renderList();
+    loadStats();
+  } catch (e) {
+    $('#summary').innerHTML = '<span class="errline">清空失败：' + esc(e.message) + '</span>';
+  }
+};
 $('#go').onclick = search;
 $('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
 $('#filter').addEventListener('input', (e) => { state.filter = e.target.value; renderList(); });

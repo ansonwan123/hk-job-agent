@@ -214,6 +214,26 @@ export function contactsToday() {
   return S.contactsSince.get(d.toISOString()).n;
 }
 
+/**
+ * Wipe the discovered-jobs tables. The application ledger is kept by default —
+ * "clear what I found" should not erase "I already applied to X".
+ */
+export function clearJobs({ applications = false } = {}) {
+  const before = S.counts.get();
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM postings');
+    db.exec('DELETE FROM clusters');
+    db.exec('DELETE FROM runs');
+    if (applications) db.exec('DELETE FROM applications');
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return { postings: before.postings, clusters: before.clusters, applications: applications ? 'cleared' : 'kept' };
+}
+
 export function ledger() {
   return {
     recent: S.recentApps.all(200).map(hydrateApp),
