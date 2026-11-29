@@ -107,8 +107,12 @@ function parseFinal(text) {
  * @param {string} goal 自然语言意图
  * @param {{adapters: any[], cdp: any, limit?: number}} ctx
  */
-export async function runAgent(goal, { adapters, cdp, limit = 12 }) {
+export async function runAgent(goal, { adapters, cdp, limit = 12, sources = null, waitMs = 45000, signal = null }) {
   if (!llmAvailable()) throw new Error('no LLM key: set DEEPSEEK_API_KEY or app/config.local.json');
+
+  // The UI's source chips are authoritative: never touch a site the user did not pick.
+  const pool = sources && sources.length ? adapters.filter((a) => sources.includes(a.id)) : adapters;
+  if (!pool.length) throw new Error('no sources selected');
 
   const byId = new Map(); // "source:id" -> full job
   const steps = [];
@@ -116,15 +120,17 @@ export async function runAgent(goal, { adapters, cdp, limit = 12 }) {
   const skillIndex = skills.length
     ? `\n\n可用技能（不确定某个站怎么抓时，先 read_skill 读全文）：\n${skills.map((s) => `- ${s.name}: ${s.description}`).join('\n')}`
     : '';
+  const available = `\n\n本次只能查这些来源（用户已勾选）：${pool.map((a) => a.id).join(' / ')}。其他来源禁止调用。`;
   const messages = [
-    { role: 'system', content: SYSTEM + skillIndex },
+    { role: 'system', content: SYSTEM + available + skillIndex },
     { role: 'user', content: goal },
   ];
   let usage = { prompt_tokens: 0, completion_tokens: 0 };
   let model = null;
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const { message, usage: u, model: m } = await chat(messages, { tools: TOOLS });
+    if (signal?.aborted) throw new Error('stopped by user');
+    const { message, usage: u, model: m } = await chat(messages, { tools: TOOLS, signal });
     model = model || m;
     if (u) {
       usage.prompt_tokens += u.prompt_tokens || 0;
@@ -160,12 +166,20 @@ export async function runAgent(goal, { adapters, cdp, limit = 12 }) {
         if (name === 'search_jobs') {
           if (!args.source) throw new Error(`缺少 source，必须是：${Object.keys(SOURCE_HINTS).join(' / ')}`);
           if (!args.query) throw new Error('缺少 query');
-          const adapter = adapters.find((a) => a.id === args.source);
-          if (!adapter) throw new Error(`unknown source ${args.source}`);
-          // waitMs:0 → don't block the agent on a human challenge; report it instead
+          const adapter = pool.find((a) => a.id === args.source);
+          if (!adapter) {
+            throw new Error(`这个来源本次不可用，只能查：${pool.map((a) => a.id).join(' / ')}`);
+          }
+          // Wait for the human (Cloudflare/login) instead of hopping to another site.
+          const aborted = new Promise((_, rej) => {
+            if (!signal) return;
+            if (signal.aborted) return rej(new Error('stopped by user'));
+            signal.addEventListener('abort', () => rej(new Error('stopped by user')), { once: true });
+          });
           const out = await Promise.race([
-            adapter.search(args.query, { limit: 15, cdp, waitMs: 0 }),
+            adapter.search(args.query, { limit: 15, cdp, waitMs }),
             new Promise((_, rej) => setTimeout(() => rej(new Error('tool timeout 45s')), 45000)),
+            aborted,
           ]);
           const list = Array.isArray(out) ? out : out.jobs || [];
           const jobs = list.map((j) => makeJob(adapter, j));

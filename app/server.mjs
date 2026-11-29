@@ -83,6 +83,17 @@ let applying = false;
 let contacting = false;
 let agentRunning = false;
 
+/** One cancellable run at a time (the stop button targets it). */
+const runCtl = { ac: null };
+const beginRun = () => {
+  const ac = new AbortController();
+  runCtl.ac = ac;
+  return ac;
+};
+const endRun = (ac) => {
+  if (runCtl.ac === ac) runCtl.ac = null;
+};
+
 const APP_CONFIG = JSON.parse(readFileSync(join(HERE, 'config.json'), 'utf8'));
 const browserProfileDir = () =>
   process.env.JOB_RADAR_PROFILE || APP_CONFIG.browser?.profileDir || join(DATA, 'chrome-profile');
@@ -239,17 +250,31 @@ const server = http.createServer(async (req, res) => {
 
     // ---- apply + ledger -------------------------------------------------
 
+    if (url.pathname === '/api/stop' && req.method === 'POST') {
+      if (!runCtl.ac) return json(res, 200, { stopped: false, reason: 'nothing running' });
+      runCtl.ac.abort();
+      return json(res, 200, { stopped: true });
+    }
+
     if (url.pathname === '/api/agent' && req.method === 'POST') {
       if (!llmAvailable()) return json(res, 400, { error: 'no LLM key: set DEEPSEEK_API_KEY or app/config.local.json' });
       if (agentRunning) return json(res, 429, { error: 'agent is already running' });
       const b = await body(req);
       const goal = String(b.goal || '').trim();
       if (!goal) return json(res, 400, { error: 'goal is required' });
+      const sources = Array.isArray(b.sources) && b.sources.length ? b.sources : null;
 
       agentRunning = true;
+      const ac = beginRun();
       const t0 = Date.now();
       try {
-        const out = await runAgent(goal, { adapters: ADAPTERS, cdp });
+        const out = await runAgent(goal, {
+          adapters: ADAPTERS,
+          cdp,
+          sources,
+          waitMs: Number(b.waitMs ?? 45000),
+          signal: ac.signal,
+        });
         const ids = [...new Set((out.jobs || []).map((j) => j.cluster).filter(Boolean))];
         return json(res, 200, {
           ...out,
@@ -257,9 +282,13 @@ const server = http.createServer(async (req, res) => {
           ms: Date.now() - t0,
         });
       } catch (err) {
+        if (ac.signal.aborted) {
+          return json(res, 499, { ok: false, error: 'stopped by user', ms: Date.now() - t0 });
+        }
         return json(res, 500, { ok: false, error: String(err.message || err), ms: Date.now() - t0 });
       } finally {
         agentRunning = false;
+        endRun(ac);
       }
     }
 

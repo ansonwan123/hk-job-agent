@@ -146,6 +146,7 @@
 
   <div class="searchbox" style="margin-top:10px">
     <input id="goal" placeholder="让 AI 找：例如「深圳的大模型岗位，不要销售，最好有薪资」" autocomplete="off" />
+    <button id="stop" class="mini" style="display:none">停止</button>
     <button class="primary" id="ai">AI 搜索</button>
   </div>
 
@@ -394,15 +395,24 @@ async function runAI() {
   state.loading = true;
   $('#ai').disabled = true;
   $('#ai').textContent = '思考中…';
+  $('#stop').style.display = '';
+  $('#stop').disabled = false;
+  $('#stop').textContent = '停止';
   $('#summary').textContent = '模型正在规划要查哪些来源…';
   renderList();
   try {
     const r = await fetch('/api/agent', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ goal }),
+      body: JSON.stringify({ goal, sources: [...state.picked] }),
     }).then((x) => x.json());
 
+    if (r.ok === false && r.error === 'stopped by user') {
+      state.jobs = state.jobs.slice();
+      $('#summary').innerHTML = `<span class="errline">已停止</span> · 保留 <b>${state.jobs.length}</b> 个已有结果`;
+      renderList();
+      return;
+    }
     if (!r.ok) throw new Error(r.error || 'agent failed');
     state.jobs = r.jobs || [];
     const steps = (r.steps || [])
@@ -420,8 +430,19 @@ async function runAI() {
     state.loading = false;
     $('#ai').disabled = false;
     $('#ai').textContent = 'AI 搜索';
+    $('#stop').style.display = 'none';
   }
 }
+
+$('#stop').onclick = async () => {
+  $('#stop').disabled = true;
+  $('#stop').textContent = '停止中…';
+  try {
+    await fetch('/api/stop', { method: 'POST' });
+  } catch {
+    /* ignore */
+  }
+};
 
 $('#ai').onclick = runAI;
 $('#goal').addEventListener('keydown', (e) => { if (e.key === 'Enter') runAI(); });

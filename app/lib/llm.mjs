@@ -39,18 +39,21 @@ export function llmAvailable() {
   return Boolean(llmConfig().apiKey);
 }
 
-export async function chat(messages, { tools, temperature = 0.2, maxTokens = 1500, timeoutMs = 90000 } = {}) {
+export async function chat(messages, { tools, temperature = 0.2, maxTokens = 1500, timeoutMs = 90000, signal } = {}) {
   const { baseURL, model, apiKey } = llmConfig();
   if (!apiKey) throw new Error('no LLM key: set DEEPSEEK_API_KEY or app/config.local.json');
 
   const body = { model, messages, temperature, max_tokens: maxTokens };
   if (tools && tools.length) body.tools = tools;
 
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const sig = signal ? AbortSignal.any([timeout, signal]) : timeout;
+
   const res = await fetch(`${baseURL}/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: sig,
   });
   if (!res.ok) {
     const text = await res.text();
