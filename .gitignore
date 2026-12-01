@@ -43,3 +43,6 @@ external-accounts-pw.txt
 .vscode/
 .idea/
 *.swp
+
+# Runtime data (SQLite db, approval queue)
+app/data/
