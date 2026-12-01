@@ -75,6 +75,23 @@
   .errline { color: #ff9a9a; font-size: 12.5px; }
   .okline { color: #6ee7b7; font-size: 12.5px; }
 
+  /* apply / contact status + modal */
+  .badge.st-ok { border-color: #215c42; color: #6ee7b7; background: #10231b; }
+  .badge.st-warn { border-color: #6b5320; color: #f0c674; background: #241d0e; }
+  .badge.st-err { border-color: #6b2b2b; color: #ff9a9a; background: #241010; }
+  .badge.st-muted { opacity: .65; }
+  .modal { position: fixed; inset: 0; background: rgba(6,8,13,.78); display: none; align-items: center; justify-content: center; padding: 24px; z-index: 50; }
+  .modal.show { display: flex; }
+  .modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; width: min(560px, 100%); max-height: 86vh; overflow: auto; }
+  .modal-box h2 { margin: 0 0 4px; font-size: 17px; }
+  .modal-box .muted { color: var(--muted); font-size: 12.5px; margin: 0 0 14px; }
+  .answers { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12.5px; margin-bottom: 14px; }
+  .answers b { color: var(--muted); font-weight: 500; }
+  .modal-box .hint { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 0 0 16px; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .modal-actions button { padding: 7px 14px; border-radius: 8px; background: #1d2536; border: 1px solid #33405c; color: #cbd3e6; cursor: pointer; font-size: 13px; }
+  .modal-actions .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
@@ -291,11 +308,65 @@
     <button id="saveSettings" class="primary" style="width:100%;padding:10px">Save Settings &amp; Re-run Pre-flight Check</button>
     <div id="saveMsg" style="margin-top:8px"></div>
   </div>
+  <div class="modal" id="modal">
+    <div class="modal-box">
+      <h2 id="mTitle">Apply</h2>
+      <p class="muted" id="mSub"></p>
+      <div class="answers" id="mAnswers">Loading...</div>
+      <p class="hint" id="mHint"></p>
+      <div class="modal-actions">
+        <button id="mCancel">Cancel</button>
+        <button id="mDry">Dry run (no submit)</button>
+        <button id="mContact" class="primary" style="display:none">Send greeting</button>
+        <button id="mSubmit" class="primary">Submit</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
 const $ = (s) => document.querySelector(s);
 const state = { sources: [], picked: new Set(), jobs: [], emailQueue: [], loading: false, filter: '', waitingSource: null, preflight: null, searchAbort: null };
+
+const STATUS_LABEL = {
+  submitted: ['Applied', 'ok'],
+  review: ['Reached review', 'warn'],
+  contacted: ['Greeted', 'ok'],
+  'login-required': ['Login required', 'err'],
+  challenge: ['Verification needed', 'err'],
+  expired: ['Expired', 'muted'],
+  'already-applied': ['Already applied', 'muted'],
+  external: ['External site', 'muted'],
+  blocked: ['Not completed', 'err'],
+  unknown: ['Unknown result', 'warn'],
+  failed: ['Failed', 'err'],
+  error: ['Failed', 'err'],
+};
+const LOCKED = new Set(['submitted', 'contacted', 'already-applied']);
+
+function showBanner(text) {
+  $('#bannerText').textContent = text;
+  $('#banner').classList.add('show');
+}
+
+/** JobsDB rows can be applied to; Boss rows can be greeted. */
+function applyCell(j) {
+  const jobsdb = (j.postings || []).find((x) => x.source === 'jobsdb');
+  const boss = (j.postings || []).find((x) => x.source === 'boss');
+  if (!jobsdb && !boss) return '';
+
+  const a = j.application;
+  const meta = a ? STATUS_LABEL[a.status] || [a.status, 'muted'] : null;
+  const badge = a ? `<span class="badge st-${meta[1]}" title="${esc(a.at || '')}">${esc(meta[0])}</span>` : '';
+
+  if (jobsdb) {
+    const label = a && !LOCKED.has(a.status) ? 'Retry' : 'Apply';
+    const btn = a && LOCKED.has(a.status) ? '' : `<button class="mini" data-apply="${esc(j.fingerprint)}">${label}</button>`;
+    return badge + btn;
+  }
+  const btn = a && LOCKED.has(a.status) ? '' : `<button class="mini" data-contact="${esc(j.fingerprint)}">Greet</button>`;
+  return badge + btn;
+}
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -377,6 +448,7 @@ function renderList() {
       <div class="badges">
         ${isNew ? '<span class="badge new">NEW</span>' : ''}
         ${srcs.map((s) => `<span class="badge">${esc(s)}</span>`).join('')}
+        ${applyCell(j)}
         <a class="open" href="${esc(primary.url || '#')}" target="_blank" rel="noreferrer">Open</a>
       </div>
     </div>`;
@@ -665,6 +737,138 @@ $('#openBrowser').onclick = () => fetch('/api/browser/ensure', {
 });
 
 loadSources().then(loadStats).then(loadSaved).then(loadSettings).then(refreshPreflight);
+
+// ---------------------------------------------------------------- apply (ledger)
+
+const ANSWER_LABELS = {
+  rightToWork: 'Right to work',
+  expectedSalary: 'Expected salary',
+  experienceLabel: 'Experience',
+  educationLabel: 'Education',
+  fluentLanguages: 'Languages',
+  programmingLanguages: 'Programming languages',
+  databases: 'Databases',
+  defaultRadio: 'Other yes/no',
+};
+
+const modal = $('#modal');
+let pendingFingerprint = null;
+
+async function openApply(fp) {
+  pendingFingerprint = fp;
+  $('#mDry').style.display = '';
+  $('#mSubmit').style.display = '';
+  $('#mContact').style.display = 'none';
+  const job = state.jobs.find((j) => j.fingerprint === fp);
+  $('#mTitle').textContent = job ? job.title : 'Apply';
+  $('#mSub').textContent = job ? [job.company, job.location].filter(Boolean).join(' · ') : '';
+  $('#mAnswers').innerHTML = 'Loading...';
+  $('#mHint').innerHTML =
+    'Dry run walks the whole funnel and stops on the review page without submitting.<br />Submitting sends this application to the employer and records it in the ledger. It cannot be undone.';
+  modal.classList.add('show');
+  try {
+    const r = await fetch('/api/answers').then((x) => x.json());
+    if (r.error) throw new Error(r.error);
+    const show = (v) => {
+      if (Array.isArray(v)) return v.join(', ');
+      if (v && typeof v === 'object') return String(v.value ?? v.label ?? v.text ?? JSON.stringify(v));
+      return String(v);
+    };
+    $('#mAnswers').innerHTML = Object.entries(r.answers)
+      .map(([k, v]) => `<b>${esc(ANSWER_LABELS[k] || k)}</b><span>${esc(show(v))}</span>`)
+      .join('');
+  } catch (e) {
+    $('#mAnswers').innerHTML = `<b>Answer sheet</b><span>${esc(e.message)}</span>`;
+  }
+}
+
+async function runApply(submit) {
+  if (!pendingFingerprint) return;
+  const btns = [$('#mDry'), $('#mSubmit'), $('#mCancel')];
+  btns.forEach((b) => { b.disabled = true; });
+  $('#mHint').textContent = submit ? 'Submitting...' : 'Dry run: walking to the review page...';
+  try {
+    const r = await fetch('/api/apply', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ fingerprint: pendingFingerprint, submit }),
+    }).then((x) => x.json());
+
+    if (r.error && !r.ledger) throw new Error(r.error);
+    const st = r.state || (r.ledger && r.ledger.status) || 'error';
+    const label = (STATUS_LABEL[st] || [st])[0];
+    $('#mHint').textContent = `Result: ${label}${r.path ? ' · ' + r.path : ''}${r.error ? ' · ' + r.error : ''}`;
+    if (r.screenshot) {
+      $('#mHint').innerHTML += `<br /><a href="/shots/${encodeURIComponent(r.screenshot)}" target="_blank" style="color:#9db8ff">View screenshot</a>`;
+    }
+    const job = state.jobs.find((j) => j.fingerprint === pendingFingerprint);
+    if (job && r.ledger) job.application = r.ledger;
+    renderList();
+    if (st === 'login-required') showBanner('Sign in to JobsDB in the browser window once, then retry.');
+    if (st === 'challenge') showBanner('JobsDB returned a verification page. Pass it in the browser window, then retry.');
+  } catch (e) {
+    $('#mHint').textContent = 'Failed: ' + e.message;
+  } finally {
+    btns.forEach((b) => { b.disabled = false; });
+  }
+}
+
+// ------------------------------------------------------------- contact (Boss)
+
+async function openContact(fp) {
+  pendingFingerprint = fp;
+  const job = state.jobs.find((j) => j.fingerprint === fp);
+  $('#mTitle').textContent = job ? job.title : 'Greet';
+  $('#mSub').textContent = job ? [job.company, job.location].filter(Boolean).join(' · ') : '';
+  $('#mAnswers').innerHTML = '<b>Message</b><span>Boss sends its own fixed template greeting. It is not editable here.</span>';
+  $('#mHint').innerHTML =
+    'Clicking send makes Boss deliver that template to the recruiter immediately. It cannot be recalled.';
+  $('#mDry').style.display = 'none';
+  $('#mSubmit').style.display = 'none';
+  $('#mContact').style.display = '';
+  modal.classList.add('show');
+}
+
+async function runContact() {
+  if (!pendingFingerprint) return;
+  const btn = $('#mContact');
+  btn.disabled = true;
+  $('#mHint').textContent = 'Opening the job page and clicking the chat button...';
+  try {
+    const r = await fetch('/api/contact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ fingerprint: pendingFingerprint }),
+    }).then((x) => x.json());
+
+    if (r.error && !r.ledger) throw new Error(r.error);
+    const st = r.state || (r.ledger && r.ledger.status) || 'error';
+    const label = (STATUS_LABEL[st] || [st])[0];
+    $('#mHint').textContent = `Result: ${label}${r.error ? ' · ' + r.error : ''}`;
+    const job = state.jobs.find((j) => j.fingerprint === pendingFingerprint);
+    if (job && r.ledger) job.application = r.ledger;
+    renderList();
+    if (st === 'login-required') showBanner('Sign in to Boss in the browser window once, then retry.');
+    if (st === 'challenge') showBanner('Boss returned a verification page. Pass it in the browser window, then retry.');
+  } catch (e) {
+    $('#mHint').textContent = 'Failed: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$('#mCancel').onclick = () => modal.classList.remove('show');
+$('#mDry').onclick = () => runApply(false);
+$('#mSubmit').onclick = () => runApply(true);
+$('#mContact').onclick = () => runContact();
+modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('show'); });
+
+$('#list').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-apply]');
+  if (a) { e.preventDefault(); openApply(a.dataset.apply); return; }
+  const c = e.target.closest('[data-contact]');
+  if (c) { e.preventDefault(); openContact(c.dataset.contact); }
+});
 </script>
 </body>
 </html>

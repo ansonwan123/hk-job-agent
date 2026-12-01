@@ -12,17 +12,29 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SKILL_DIR = process.env.JOBSDB_SKILL_DIR || join(HERE, '..', '..', '_ext', 'jobsdb-apply-skill');
 const SHOTS = process.env.JOBSDB_SHOTS || join(HERE, '..', 'data', 'shots');
 
+/**
+ * apply-flow.js is this repo's lib/apply-flow.js (the original engine).
+ * JOBSDB_SKILL_DIR still works for the standalone jobsdb-apply-skill checkout.
+ */
+function flowPath() {
+  const candidates = [
+    process.env.JOBSDB_SKILL_DIR && join(process.env.JOBSDB_SKILL_DIR, 'scripts', 'lib', 'apply-flow.js'),
+    join(HERE, '..', '..', 'lib', 'apply-flow.js'),
+    join(HERE, '..', '..', '_ext', 'jobsdb-apply-skill', 'scripts', 'lib', 'apply-flow.js'),
+  ].filter(Boolean);
+  return candidates.find((p) => existsSync(p)) || candidates[candidates.length - 1];
+}
+
 export function flowAvailable() {
-  return existsSync(join(SKILL_DIR, 'scripts', 'lib', 'apply-flow.js'));
+  return existsSync(flowPath());
 }
 
 function loadFlow() {
-  const p = join(SKILL_DIR, 'scripts', 'lib', 'apply-flow.js');
+  const p = flowPath();
   if (!existsSync(p)) {
-    throw new Error(`apply-flow.js not found at ${p}. Set JOBSDB_SKILL_DIR to the jobsdb-apply-skill checkout.`);
+    throw new Error(`apply-flow.js not found (looked at ${p}). Set JOBSDB_SKILL_DIR or keep lib/apply-flow.js.`);
   }
   return require(p);
 }
