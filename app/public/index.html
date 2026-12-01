@@ -1,63 +1,53 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Job Radar · 多源职位发现</title>
+<title>HK Job Agent - Unified Console</title>
 <style>
   :root {
-    --bg: #0e1014;
-    --panel: #151922;
-    --panel-2: #1b2030;
-    --line: #262c3a;
-    --text: #e7eaf1;
-    --muted: #8b93a7;
-    --accent: #6f8dff;
-    --ok: #3ecf8e;
-    --warn: #f5a524;
-    --err: #ff6b6b;
-    --radius: 10px;
+    --bg: #0e1014; --panel: #151922; --panel-2: #1b2030; --line: #262c3a;
+    --text: #e7eaf1; --muted: #8b93a7; --accent: #6f8dff;
+    --ok: #3ecf8e; --warn: #f5a524; --err: #ff6b6b; --radius: 10px;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--text); }
-  body {
-    font: 14px/1.55 -apple-system, "Segoe UI", "PingFang HK", "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; }
   a { color: inherit; }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 26px 22px 80px; }
-
-  header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 18px; }
-  h1 { font-size: 19px; margin: 0; letter-spacing: .2px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 80px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  h1 { font-size: 19px; margin: 0; }
   h1 span { color: var(--accent); }
   .sub { color: var(--muted); font-size: 12.5px; }
   .spacer { flex: 1; }
   .stat { color: var(--muted); font-size: 12.5px; }
-  .stat b { color: var(--text); font-weight: 600; }
+  .stat b { color: var(--text); }
 
-  .searchbox {
-    display: flex; gap: 10px; align-items: center; background: var(--panel);
-    border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px;
+  .preflight {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    padding: 10px 14px; border-radius: var(--radius); margin-bottom: 14px;
+    border: 1px solid var(--line); background: var(--panel); font-size: 12.5px;
   }
-  .searchbox input {
-    flex: 1; background: transparent; border: 0; outline: 0; color: var(--text);
-    font-size: 15px; padding: 6px 2px;
-  }
-  .searchbox input::placeholder { color: #5b6274; }
-  button {
-    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
-    border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer;
-  }
+  .preflight.err { border-color: #6b2626; background: #241010; color: #ff9a9a; }
+  .preflight.ok { border-color: #215c42; background: #10231b; color: #6ee7b7; }
+  .pill { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 11.5px; }
+  .pill.on { border-color: #215c42; color: #6ee7b7; }
+  .pill.off { border-color: #6b2626; color: #ff9a9a; }
+
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .tab { background: var(--panel); border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+  .tab.active { background: #182034; border-color: var(--accent); color: var(--text); font-weight: 600; }
+  .pane { display: none; }
+  .pane.active { display: block; }
+
+  .searchbox { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+  .searchbox input { flex: 1; background: transparent; border: 0; outline: 0; color: var(--text); font-size: 14.5px; padding: 5px 2px; }
+  button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer; }
   button:hover { border-color: #3a4a6b; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #0b0d12; font-weight: 650; }
-  button.primary:disabled { opacity: .55; cursor: default; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
 
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 14px; }
-  .chip {
-    display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px;
-    border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
-    color: var(--muted); cursor: pointer; user-select: none; font-size: 12.5px;
-  }
+  .chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); cursor: pointer; user-select: none; font-size: 12.5px; }
   .chip.on { color: var(--text); border-color: #3b4a7a; background: #182034; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: #4a5163; }
   .dot.ok { background: var(--ok); }
@@ -66,178 +56,280 @@
   @keyframes pulse { 50% { opacity: .35; } }
   .chip .meta { color: #616a80; font-size: 11.5px; }
 
-  .banner {
-    display: none; gap: 12px; align-items: center; padding: 12px 14px; margin: 6px 0 14px;
-    border: 1px solid #6b4a1b; background: #241a0d; border-radius: var(--radius); color: #f0c98a;
-  }
+  .banner { display: none; gap: 12px; align-items: center; padding: 12px 14px; margin: 6px 0 14px; border: 1px solid #6b4a1b; background: #241a0d; border-radius: var(--radius); color: #f0c98a; }
   .banner.show { display: flex; }
-  .banner button { border-color: #7a5a28; background: #33240f; color: #ffd79a; }
-
   .toolbar { display: flex; gap: 10px; align-items: center; margin: 4px 0 12px; color: var(--muted); font-size: 12.5px; }
-  .toolbar input {
-    background: var(--panel); border: 1px solid var(--line); color: var(--text);
-    border-radius: 8px; padding: 6px 10px; font-size: 12.5px; outline: 0; width: 220px;
-  }
+  .toolbar input { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; outline: 0; width: 220px; }
 
   .list { display: flex; flex-direction: column; gap: 8px; }
-  .row {
-    display: grid; grid-template-columns: 1fr auto; gap: 6px 18px;
-    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-    padding: 13px 15px;
-  }
-  .row:hover { border-color: #33405c; }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 6px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 13px 15px; }
   .title { font-size: 14.5px; font-weight: 600; text-decoration: none; }
   .title:hover { color: var(--accent); }
   .meta { color: var(--muted); font-size: 12.5px; margin-top: 3px; display: flex; flex-wrap: wrap; gap: 10px; }
-  .salary { color: #cfd6e6; }
   .badges { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .badge {
-    font-size: 11px; letter-spacing: .3px; padding: 2.5px 7px; border-radius: 999px;
-    border: 1px solid var(--line); color: #a8b0c4; background: #12151d;
-  }
+  .badge { font-size: 11px; padding: 2.5px 7px; border-radius: 999px; border: 1px solid var(--line); color: #a8b0c4; background: #12151d; }
   .badge.new { border-color: #215c42; color: #6ee7b7; background: #10231b; }
-  .badge.src-jobsdb { border-color: #2f4a7a; color: #9db8ff; }
-  .badge.src-tencent { border-color: #7a3f2f; color: #ffb59d; }
-  .badge.src-meituan { border-color: #7a6a2f; color: #ffe08a; }
-  .badge.src-greenhouse { border-color: #2f6a55; color: #8be0c0; }
-  .badge.src-ashby { border-color: #5c3f7a; color: #c8a8ff; }
-  .badge.src-lever { border-color: #3f567a; color: #a9c7ff; }
-  .badge.st-ok { border-color: #215c42; color: #6ee7b7; background: #10231b; }
-  .badge.st-warn { border-color: #6b4a1b; color: #f0c98a; background: #241a0d; }
-  .badge.st-err { border-color: #6b2626; color: #ff9a9a; background: #241010; }
-  .badge.st-muted { opacity: .65; }
   .mini { font-size: 11.5px; padding: 3px 9px; border-radius: 7px; background: #1d2536; border: 1px solid #33405c; color: #cbd3e6; cursor: pointer; }
-  .mini:hover { border-color: var(--accent); color: #fff; }
-  .mini:disabled { opacity: .5; cursor: default; }
-  .modal { position: fixed; inset: 0; background: rgba(6, 8, 12, .72); display: none; align-items: center; justify-content: center; padding: 24px; z-index: 50; }
-  .modal.show { display: flex; }
-  .modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; max-width: 640px; width: 100%; padding: 22px 22px 18px; }
-  .modal-box h2 { margin: 0 0 4px; font-size: 16px; }
-  .modal-box .muted { color: var(--muted); font-size: 12.5px; margin: 0 0 14px; }
-  .answers { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12.5px; background: #12151d; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; max-height: 240px; overflow: auto; }
-  .answers b { color: #aab3c8; font-weight: 500; white-space: nowrap; }
-  .answers span { color: var(--text); word-break: break-all; }
-  .hint { color: var(--muted); font-size: 12px; margin: 0 0 14px; line-height: 1.5; }
-  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
-  .open { color: var(--muted); font-size: 12px; text-decoration: none; border: 1px solid var(--line); padding: 4px 9px; border-radius: 7px; height: fit-content; }
-  .open:hover { color: var(--text); border-color: #3b4a7a; }
+  .open { color: var(--muted); font-size: 12px; text-decoration: none; border: 1px solid var(--line); padding: 4px 9px; border-radius: 7px; }
+  .empty { text-align: center; color: var(--muted); padding: 48px 20px; border: 1px dashed var(--line); border-radius: var(--radius); }
+  .errline { color: #ff9a9a; font-size: 12.5px; }
+  .okline { color: #6ee7b7; font-size: 12.5px; }
 
-  .empty { text-align: center; color: var(--muted); padding: 64px 20px; border: 1px dashed var(--line); border-radius: var(--radius); }
-  .empty b { color: var(--text); }
-  .errline { color: #ff9a9a; font-size: 12px; }
-  .skeleton { height: 62px; border-radius: var(--radius); background: linear-gradient(90deg, #151922, #1d2331, #151922); background-size: 200% 100%; animation: sk 1.2s infinite; }
-  @keyframes sk { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-  footer { margin-top: 26px; color: #565d70; font-size: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 10px; font-size: 15px; }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  .field input, .field textarea, .field select {
+    background: #10131a; border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 8px 10px; font-size: 13px; font-family: inherit;
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>Job <span>Radar</span></h1>
-    <div class="sub">多来源职位发现 · 去重后合并</div>
+    <h1>HK Job <span>Agent</span></h1>
+    <div class="sub">Single Node.js Server &middot; SQLite Storage &middot; Pre-flight Gate</div>
     <div class="spacer"></div>
-    <div class="stat" id="dbstat">—</div>
+    <div class="stat" id="dbstat">-</div>
   </header>
 
-  <div class="searchbox">
-    <input id="q" placeholder="搜索职位：machine learning / AI / 大模型 / engineer" autocomplete="off" />
-    <button class="primary" id="go">搜索</button>
+  <div class="preflight" id="preflightBar">
+    <span>Checking environment prerequisites...</span>
   </div>
 
-  <div class="searchbox" style="margin-top:10px">
-    <input id="goal" placeholder="让 AI 找：例如「深圳的大模型岗位，不要销售，最好有薪资」" autocomplete="off" />
-    <button id="stop" class="mini" style="display:none">停止</button>
-    <button class="primary" id="ai">AI 搜索</button>
+  <div class="tabs">
+    <button class="tab active" data-tab="search">1. Multi-Source Job Search</button>
+    <button class="tab" data-tab="email">2. Email Approval Gate</button>
+    <button class="tab" data-tab="settings">3. API Keys &amp; Settings</button>
   </div>
 
-  <div class="chips" id="chips"></div>
-
-  <div class="banner" id="banner">
-    <div>
-      <b>JobsDB 需要你手动过一次验证</b><br />
-      <span id="bannerText">浏览器窗口已打开，请在窗口里完成 Cloudflare 验证，然后重新点搜索。</span>
+  <!-- TAB 1: SEARCH -->
+  <div class="pane active" id="pane-search">
+    <div class="searchbox">
+      <input id="q" placeholder="Enter keywords: machine learning / AI engineer / LLM" autocomplete="off" />
+      <button id="stopSearch" class="mini" style="display:none;border-color:#7a2e2e;color:#ff9a9a">Stop</button>
+      <button class="primary" id="go">Search</button>
     </div>
-    <div class="spacer"></div>
-    <button id="openBrowser">打开浏览器窗口</button>
+
+    <div class="toolbar" style="margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:8px 12px">
+      <label style="display:inline-flex;align-items:center;gap:5px">
+        Pages:
+        <input id="quickPages" type="number" min="1" max="10" value="2" style="width:54px;padding:4px 6px" />
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:5px">
+        Max Exp (yrs):
+        <input id="quickMaxExp" type="number" min="0" max="30" value="5" style="width:58px;padding:4px 6px" />
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:5px">
+        Min Salary (HKD):
+        <input id="quickMinSal" type="number" min="0" step="1000" value="0" style="width:86px;padding:4px 6px" />
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:5px">
+        Max Salary (HKD):
+        <input id="quickMaxSal" type="number" min="0" step="1000" value="0" style="width:86px;padding:4px 6px" />
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+        <input type="checkbox" id="quickApplyFilters" checked />
+        Apply Salary &amp; Experience Filters
+      </label>
+    </div>
+
+    <div class="searchbox" style="margin-top:10px">
+      <input id="goal" placeholder="AI Planner goal (requires DeepSeek Key): e.g. Hong Kong AI or LLM engineer roles, exclude sales" autocomplete="off" />
+      <button id="stop" class="mini" style="display:none">Stop</button>
+      <button class="primary" id="ai">AI Search</button>
+    </div>
+
+    <div class="chips" id="chips"></div>
+
+    <div class="banner" id="banner">
+      <div>
+        <b>Manual browser verification or login required</b><br />
+        <span id="bannerText">Please complete verification or sign in inside the browser window, then retry.</span>
+      </div>
+      <div class="spacer"></div>
+      <button id="openBrowser">Focus Browser Window</button>
+    </div>
+
+    <div class="toolbar">
+      <span id="summary">-</span>
+      <div class="spacer"></div>
+      <button id="saved" class="mini">Reload Local DB</button>
+      <button id="clear" class="mini">Clear Jobs</button>
+      <input id="filter" placeholder="Filter loaded jobs..." />
+    </div>
+
+    <div class="list" id="list"></div>
   </div>
 
-  <div class="toolbar">
-    <span id="summary">—</span>
-    <div class="spacer"></div>
-    <button id="saved" class="mini">本地库</button>
-    <button id="clear" class="mini">清空</button>
-    <input id="filter" placeholder="过滤已加载的结果…" />
+  <!-- TAB 2: EMAIL APPROVAL GATE -->
+  <div class="pane" id="pane-email">
+    <div class="toolbar">
+      <span id="emailSummary">Synced SQLite job drafts (only checked Approve items will be sent)</span>
+      <div class="spacer"></div>
+      <button id="refreshEmail" class="mini">Refresh Queue</button>
+      <button id="sendApproved" class="primary">Send Approved Emails</button>
+    </div>
+    <div id="emailResults" style="margin-bottom:10px"></div>
+    <div id="emailList"></div>
   </div>
 
-  <div class="list" id="list"></div>
+  <!-- TAB 3: SETTINGS -->
+  <div class="pane" id="pane-settings">
+    <div class="grid2">
+      <div class="card">
+        <h3>DeepSeek AI &amp; Candidate Profile</h3>
+        <div class="field">
+          <label>DeepSeek API Key (Required for AI Search)</label>
+          <input id="setApiKey" type="password" placeholder="sk-..." />
+        </div>
+        <div class="field">
+          <label>LLM Model</label>
+          <input id="setModel" value="deepseek-chat" />
+        </div>
+        <div class="field">
+          <label>Full Name</label>
+          <input id="setFullName" placeholder="Alex Chan" />
+        </div>
+        <div class="field">
+          <label>Candidate Email &amp; Phone</label>
+          <div style="display:flex;gap:8px">
+            <input id="setCandEmail" style="flex:1" placeholder="you@example.com" />
+            <input id="setCandPhone" style="flex:1" placeholder="+852 9123 4567" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Skills (Comma-separated, used for email drafts &amp; skill filtering)</label>
+          <input id="setSkills" placeholder="python, sql, machine learning, llm" />
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>Max Pages per Search (1-10)</label>
+            <input id="setMaxPages" type="number" min="1" max="10" value="2" />
+          </div>
+          <div class="field">
+            <label>Max Detail Pages per Page</label>
+            <input id="setMaxCards" type="number" min="1" max="25" value="10" />
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>Min Monthly Salary (HKD, 0 = off)</label>
+            <input id="setMinSal" type="number" min="0" step="1000" value="0" />
+          </div>
+          <div class="field">
+            <label>Max Monthly Salary (HKD, 0 = off)</label>
+            <input id="setMaxSal" type="number" min="0" step="1000" value="0" />
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>Max Required Experience (Years)</label>
+            <input id="setMaxExp" type="number" min="0" max="30" value="5" />
+          </div>
+          <div class="field">
+            <label>Min Matched Skills Count (0 = off)</label>
+            <input id="setMinSkills" type="number" min="0" max="20" value="0" />
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>Max Job Age (Days, 0 = any)</label>
+            <input id="setMaxAge" type="number" min="0" max="365" value="0" />
+          </div>
+          <div class="field">
+            <label>Excluded Title Keywords (comma-separated)</label>
+            <input id="setBannedTitles" placeholder="director, principal, vp, head of" />
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);cursor:pointer">
+          <input type="checkbox" id="setFetchDetails" checked />
+          Open each job detail page to read full JD (needed for experience/salary checks)
+        </label>
+      </div>
 
-  <footer>数据仅来自各站点公开接口 / 你已登录的浏览器。投递状态不会在这里变更。</footer>
-
-  <div class="modal" id="modal">
-    <div class="modal-box">
-      <h2 id="mTitle">投递</h2>
-      <p class="muted" id="mSub"></p>
-      <div class="answers" id="mAnswers">加载中…</div>
-      <p class="hint" id="mHint">
-        试填会走完整个流程，停在 Review 页，不会点提交。<br />
-        提交会代表你向雇主发送这份申请，并把结果记入账本，不可撤销。
-      </p>
-      <div class="modal-actions">
-        <button id="mCancel">取消</button>
-        <button id="mDry">试填（不提交）</button>
-        <button id="mContact" class="primary" style="display:none">确认打招呼</button>
-        <button id="mSubmit" class="primary">确认提交</button>
+      <div class="card">
+        <h3>SMTP Dispatch &amp; CV Attachment</h3>
+        <div class="field">
+          <label>Dispatch Mode (Dry Run recommended for testing)</label>
+          <select id="setDryRun">
+            <option value="true">Dry Run (Simulate only, no real email sent)</option>
+            <option value="false">Live Send (Real SMTP dispatch)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>SMTP Server &amp; Port</label>
+          <div style="display:flex;gap:8px">
+            <input id="setSmtpHost" style="flex:2" value="smtp.gmail.com" />
+            <input id="setSmtpPort" style="flex:1" type="number" value="587" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Sender Email &amp; App Password</label>
+          <div style="display:flex;gap:8px">
+            <input id="setSender" style="flex:1" placeholder="sender@gmail.com" />
+            <input id="setPass" style="flex:1" type="password" placeholder="16-char App Password" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Default Target Recipient (Optional)</label>
+          <input id="setTargetTo" placeholder="hr@company.com" />
+        </div>
+        <div class="field">
+          <label>Allowed Recipients Allowlist (Comma-separated, leave blank for any)</label>
+          <input id="setAllowList" placeholder="hr@company.com, test@gmail.com" />
+        </div>
+        <div class="field">
+          <label>CV PDF Full Path (Optional)</label>
+          <input id="setCvPath" placeholder="/Users/you/resume.pdf or C:\Users\you\resume.pdf" />
+        </div>
       </div>
     </div>
+    <button id="saveSettings" class="primary" style="width:100%;padding:10px">Save Settings &amp; Re-run Pre-flight Check</button>
+    <div id="saveMsg" style="margin-top:8px"></div>
   </div>
 </div>
 
 <script>
 const $ = (s) => document.querySelector(s);
-const state = { sources: [], picked: new Set(), jobs: [], loading: false, filter: '', waitingSource: null };
-
-const fmtMs = (ms) => (ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : ms + 'ms');
+const state = { sources: [], picked: new Set(), jobs: [], emailQueue: [], loading: false, filter: '', waitingSource: null, preflight: null, searchAbort: null };
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
+const fmtMs = (ms) => (ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : ms + 'ms');
 
-const STATUS_LABEL = {
-  submitted: ['已投递', 'ok'],
-  review: ['已到 review', 'warn'],
-  contacted: ['已打招呼', 'ok'],
-  'login-required': ['需登录', 'err'],
-  challenge: ['需过验证', 'err'],
-  expired: ['已过期', 'muted'],
-  'already-applied': ['站点显示已投', 'muted'],
-  external: ['外部站点', 'muted'],
-  blocked: ['未完成', 'err'],
-  unknown: ['结果未知', 'warn'],
-  failed: ['失败', 'err'],
-  error: ['失败', 'err'],
-};
+document.querySelectorAll('.tab').forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.pane').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    $('#pane-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'email') loadEmailQueue();
+  };
+});
 
-const LOCKED = new Set(['submitted', 'contacted', 'already-applied']);
+async function refreshPreflight() {
+  const res = await fetch('/api/preflight', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mode: 'status', sources: [...state.picked] }),
+  }).then((x) => x.json());
+  state.preflight = res;
 
-/** JobsDB rows can be applied to; Boss rows can be greeted. */
-function applyCell(j) {
-  const jobsdb = j.postings.find((x) => x.source === 'jobsdb');
-  const boss = j.postings.find((x) => x.source === 'boss');
-  if (!jobsdb && !boss) return '';
-
-  const a = j.application;
-  const badge = a
-    ? `<span class="badge st-${(STATUS_LABEL[a.status] || [a.status, 'muted'])[1]}" title="${esc(a.at)}">${esc((STATUS_LABEL[a.status] || [a.status])[0])}</span>`
-    : '';
-
-  if (jobsdb) {
-    const retry = a && !LOCKED.has(a.status) ? `<button class="mini" data-apply="${esc(j.fingerprint)}">重试</button>` : '';
-    const first = a ? retry : `<button class="mini" data-apply="${esc(j.fingerprint)}">投递</button>`;
-    return badge + first;
-  }
-
-  const first = a && LOCKED.has(a.status) ? '' : `<button class="mini" data-contact="${esc(j.fingerprint)}">打招呼</button>`;
-  return badge + first;
+  const bar = $('#preflightBar');
+  const pills = [
+    `<span class="pill ${res.llmReady ? 'on' : 'off'}">DeepSeek Key: ${res.llmReady ? 'OK' : 'Missing (AI Search Locked)'}</span>`,
+    `<span class="pill ${res.cdpReachable ? 'on' : 'off'}">Chrome CDP: ${res.cdpReachable ? 'Connected' : 'Idle (Auto-launches on search)'}</span>`,
+    `<span class="pill ${res.smtpReady ? 'on' : 'off'}">SMTP Config: ${res.smtpReady ? 'Ready' : 'Not Set (Dry Run Only)'}</span>`,
+  ];
+  const notes = [...(res.errors || []), ...(res.warnings || [])].map((m) => `<span>&middot; ${esc(m)}</span>`).join(' ');
+  bar.className = 'preflight ' + (res.errors?.length ? 'err' : 'ok');
+  bar.innerHTML = pills.join('') + (notes ? `<div style="width:100%;margin-top:4px;color:#cfd6e6">${notes}</div>` : '');
+  $('#ai').disabled = !res.llmReady || state.loading;
 }
 
 function renderChips() {
@@ -248,12 +340,13 @@ function renderChips() {
     el.className = 'chip' + (state.picked.has(s.id) ? ' on' : '');
     const dot = s.status === 'ok' ? 'ok' : s.status === 'error' ? 'err' : s.status === 'running' ? 'run' : '';
     el.innerHTML = `<span class="dot ${dot}"></span><span>${esc(s.label)}</span>
-      <span class="meta">${esc(s.region)}${s.status === 'ok' ? ' · ' + s.found + ' · ' + fmtMs(s.ms) : ''}${s.status === 'error' ? ' · 失败' : ''}</span>`;
-    el.title = (s.note || '') + (s.error ? '\n错误：' + s.error : '');
+      <span class="meta">${esc(s.region)}${s.status === 'ok' ? ' &middot; ' + s.found + ' &middot; ' + fmtMs(s.ms) : ''}${s.status === 'error' ? ' &middot; Error' : ''}</span>`;
+    el.title = (s.note || '') + (s.error ? '\nError: ' + s.error : '');
     el.onclick = () => {
       state.picked.has(s.id) ? state.picked.delete(s.id) : state.picked.add(s.id);
       localStorage.setItem('sources', JSON.stringify([...state.picked]));
       renderChips();
+      refreshPreflight();
     };
     box.appendChild(el);
   }
@@ -263,378 +356,315 @@ function renderList() {
   const list = $('#list');
   const q = state.filter.toLowerCase();
   const jobs = state.jobs.filter((j) => !q || (j.title + ' ' + j.company + ' ' + (j.location || '')).toLowerCase().includes(q));
-  if (state.loading && jobs.length === 0) {
-    list.innerHTML = Array.from({ length: 5 }, () => '<div class="skeleton"></div>').join('');
-    return;
-  }
   if (jobs.length === 0) {
-    list.innerHTML = `<div class="empty"><b>还没有结果</b><br />输入关键词，选几个来源，点搜索。</div>`;
+    list.innerHTML = `<div class="empty"><b>No jobs found yet</b><br />Enter keywords, select sources, and click Search.</div>`;
     return;
   }
   list.innerHTML = jobs.map((j) => {
     const isNew = Date.now() - new Date(j.firstSeen).getTime() < 6 * 3600 * 1000;
     const srcs = [...new Set(j.postings.map((p) => p.source))];
     const primary = j.postings[0] || {};
-    const salary = primary.salary ? `<span class="salary">${esc(primary.salary)}</span>` : '';
     return `<div class="row">
       <div>
         <a class="title" href="${esc(primary.url || '#')}" target="_blank" rel="noreferrer">${esc(j.title)}</a>
         <div class="meta">
-          <span>${esc(j.company || '—')}</span>
-          <span>${esc(j.location || '—')}</span>
-          ${salary}
+          <span>${esc(j.company || '-')}</span>
+          <span>${esc(j.location || '-')}</span>
+          ${primary.salary ? `<span>${esc(primary.salary)}</span>` : ''}
           ${primary.posted ? `<span>${esc(primary.posted)}</span>` : ''}
         </div>
       </div>
       <div class="badges">
         ${isNew ? '<span class="badge new">NEW</span>' : ''}
-        ${srcs.map((s) => `<span class="badge src-${esc(s)}">${esc(s)}</span>`).join('')}
-        ${applyCell(j)}
-        <a class="open" href="${esc(primary.url || '#')}" target="_blank" rel="noreferrer">打开</a>
+        ${srcs.map((s) => `<span class="badge">${esc(s)}</span>`).join('')}
+        <a class="open" href="${esc(primary.url || '#')}" target="_blank" rel="noreferrer">Open</a>
       </div>
     </div>`;
   }).join('');
 }
 
-async function loadSources() {
-  const r = await fetch('/api/sources').then((x) => x.json());
-  state.sources = r.sources;
-  const saved = JSON.parse(localStorage.getItem('sources') || 'null');
-  state.picked = saved && saved.length ? new Set(saved) : new Set(r.sources.map((s) => s.id));
-  renderChips();
-}
-
-async function loadStats() {
-  const s = await fetch('/api/stats').then((x) => x.json());
-  $('#dbstat').innerHTML = `<b>${s.clusters}</b> 个岗位 · <b>${s.postings}</b> 条来源记录`;
-}
-
-/** 直接读本地库，不再发任何请求到网站。 */
-async function loadSaved() {
-  try {
-    const r = await fetch('/api/jobs?limit=300').then((x) => x.json());
-    state.jobs = r.jobs || [];
-    $('#summary').innerHTML = `本地库：<b>${state.jobs.length}</b> 个已存岗位（没有重新搜索）`;
-    renderList();
-  } catch (e) {
-    $('#summary').innerHTML = '<span class="errline">读本地库失败：' + esc(e.message) + '</span>';
-  }
-}
-
-async function checkWaiting() {
-  try {
-    const r = await fetch('/api/sources').then((x) => x.json());
-    const w = (r.sources || []).find((s) => s.waiting);
-    if (!w) return;
-    state.waitingSource = w.id;
-    const what = w.waiting.reason === 'login-required' ? '登录' : '完成验证';
-    showBanner(`${w.label} 正在等你：请在浏览器窗口里${what}，通过后会自动继续（最多 2 分钟，不用重新点搜索）。`);
-  } catch {
-    /* ignore */
-  }
-}
-
 async function search() {
-  if (state.loading) return;
   const q = $('#q').value.trim();
-  if (!q) return;
+  if (!q) {
+    $('#summary').innerHTML = '<span class="errline">Please enter search keywords before running a search.</span>';
+    $('#q').focus();
+    return;
+  }
+  if (state.picked.size === 0) {
+    $('#summary').innerHTML = '<span class="errline">Please select at least one source.</span>';
+    return;
+  }
+  if (state.loading) return;
   state.loading = true;
-  $('#banner').classList.remove('show');
-  const waiter = setInterval(checkWaiting, 2000);
+  state.searchAbort = new AbortController();
   $('#go').disabled = true;
-  $('#go').textContent = '搜索中…';
-  $('#summary').textContent = '正在查询 ' + state.picked.size + ' 个来源…';
-  state.sources.forEach((s) => { s.status = 'running'; });
+  $('#go').textContent = 'Searching...';
+  $('#stopSearch').style.display = '';
+  $('#stopSearch').disabled = false;
+  $('#stopSearch').textContent = 'Stop';
+  $('#summary').textContent = 'Starting browser & querying ' + state.picked.size + ' source(s)... (click Stop anytime)';
+  state.sources.forEach((s) => { if (state.picked.has(s.id)) s.status = 'running'; });
   renderChips();
-  renderList();
 
   try {
     const res = await fetch('/api/search', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ q, sources: [...state.picked] }),
+      signal: state.searchAbort.signal,
+      body: JSON.stringify({
+        q,
+        sources: [...state.picked],
+        maxPages: Number($('#quickPages').value || 2),
+        maxRequiredExperienceYears: $('#quickMaxExp').value,
+        minSalaryHkd: $('#quickMinSal').value,
+        maxSalaryHkd: $('#quickMaxSal').value,
+        applyFilters: $('#quickApplyFilters').checked,
+      }),
     }).then((x) => x.json());
-
     if (res.error) throw new Error(res.error);
     state.sources = res.sources;
-    const hash = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 100000; return h; };
-    const isNew = (j) => Date.now() - new Date(j.firstSeen).getTime() < 6 * 3600 * 1000;
-    state.jobs = res.jobs.slice().sort((a, b) => {
-      if (isNew(a) !== isNew(b)) return isNew(a) ? -1 : 1;
-      if (b.postings.length !== a.postings.length) return b.postings.length - a.postings.length;
-      return hash(a.fingerprint) - hash(b.fingerprint); // deterministic mix of sources
-    });
+    state.jobs = res.jobs || [];
+    const prefix = res.stopped ? '<span class="errline">Stopped by user</span> &middot; ' : '';
+    const filteredInfo = res.rawFound !== undefined ? `Scraped <b>${res.rawFound}</b> &middot; Kept <b>${res.found}</b> (filtered out <b>${res.filteredOut || 0}</b>)` : `Found <b>${res.found}</b> items`;
+    $('#summary').innerHTML = `${prefix}${filteredInfo} &middot; <b>${res.fresh}</b> new &middot; Merged into <b>${res.clusters}</b> jobs &middot; ${fmtMs(res.ms)}`;
     const humanSrc = (res.sources || []).find((s) => s.needsHuman);
-    state.waitingSource = humanSrc ? humanSrc.id : state.waitingSource;
-    const ok = res.sources.filter((s) => s.status === 'ok').length;
-    $('#summary').innerHTML = `<b>${res.found}</b> 条结果 · <b>${res.fresh}</b> 条新 · 合并为 <b>${res.clusters}</b> 个岗位 · 成功 <b>${ok}/${res.sources.length}</b> 来源 · ${fmtMs(res.ms)}`;
     if (humanSrc) {
-      const reason = humanSrc.needsHuman.reason || 'challenge';
-      const text =
-        reason === 'login-required'
-          ? `${humanSrc.label} 需要登录：请在弹出的浏览器窗口里登录一次，然后重新搜索。`
-          : `${humanSrc.label} 返回了验证页（${reason}）：请在浏览器窗口里手动通过，然后重新搜索。`;
-      showBanner(text);
+      state.waitingSource = humanSrc.id;
+      $('#bannerText').textContent = `${humanSrc.label} requires login or verification (${humanSrc.needsHuman.reason}). Focus browser window to complete it.`;
+      $('#banner').classList.add('show');
     }
   } catch (err) {
-    $('#summary').innerHTML = '<span class="errline">搜索失败：' + esc(err.message) + '</span>';
+    if (err.name === 'AbortError') {
+      $('#summary').innerHTML = '<span class="errline">Search stopped by user. Reloading saved jobs...</span>';
+      await loadSaved();
+    } else {
+      $('#summary').innerHTML = '<span class="errline">Search failed: ' + esc(err.message) + '</span>';
+    }
   } finally {
     state.loading = false;
-    clearInterval(waiter);
+    state.searchAbort = null;
     $('#go').disabled = false;
-    $('#go').textContent = '搜索';
+    $('#go').textContent = 'Search';
+    $('#stopSearch').style.display = 'none';
     renderChips();
     renderList();
     loadStats();
+    refreshPreflight();
   }
 }
 
 async function runAI() {
   const goal = $('#goal').value.trim();
-  if (!goal || state.loading) return;
+  if (!goal) {
+    $('#summary').innerHTML = '<span class="errline">Please enter an AI search goal first.</span>';
+    return;
+  }
+  if (!state.preflight?.llmReady) {
+    $('#summary').innerHTML = '<span class="errline">Missing DeepSeek API Key. Go to Tab 3 (API Keys &amp; Settings) to configure it first.</span>';
+    return;
+  }
   state.loading = true;
   $('#ai').disabled = true;
-  $('#ai').textContent = '思考中…';
   $('#stop').style.display = '';
-  $('#stop').disabled = false;
-  $('#stop').textContent = '停止';
-  $('#summary').textContent = '模型正在规划要查哪些来源…';
-  renderList();
+  $('#summary').textContent = 'DeepSeek AI is planning queries and filtering jobs...';
   try {
     const r = await fetch('/api/agent', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ goal, sources: [...state.picked] }),
     }).then((x) => x.json());
-
-    if (r.ok === false && r.error === 'stopped by user') {
-      state.jobs = state.jobs.slice();
-      $('#summary').innerHTML = `<span class="errline">已停止</span> · 保留 <b>${state.jobs.length}</b> 个已有结果`;
-      renderList();
-      return;
-    }
-    if (!r.ok) throw new Error(r.error || 'agent failed');
+    if (!r.ok) throw new Error(r.error || 'AI Search failed');
     state.jobs = r.jobs || [];
-    const steps = (r.steps || [])
-      .map((s) => `${s.tool}${s.source ? ':' + s.source : ''}「${s.query || ''}」→${s.count}`)
-      .join(' · ');
-    $('#summary').innerHTML =
-      `AI 保留 <b>${state.jobs.length}</b> 个 · ${r.rounds} 轮 · ${fmtMs(r.ms || 0)}` +
-      (r.note ? `<br /><span class="hint">${esc(r.note)}</span>` : '') +
-      (steps ? `<br /><span class="hint">${esc(steps)}</span>` : '');
+    $('#summary').innerHTML = `AI kept <b>${state.jobs.length}</b> jobs &middot; ${esc(r.note || '')}`;
     renderList();
     loadStats();
   } catch (e) {
-    $('#summary').innerHTML = '<span class="errline">AI 搜索失败：' + esc(e.message) + '</span>';
+    $('#summary').innerHTML = '<span class="errline">AI Search failed: ' + esc(e.message) + '</span>';
   } finally {
     state.loading = false;
-    $('#ai').disabled = false;
-    $('#ai').textContent = 'AI 搜索';
+    $('#ai').disabled = !state.preflight?.llmReady;
     $('#stop').style.display = 'none';
   }
 }
 
-$('#stop').onclick = async () => {
-  $('#stop').disabled = true;
-  $('#stop').textContent = '停止中…';
-  try {
-    await fetch('/api/stop', { method: 'POST' });
-  } catch {
-    /* ignore */
-  }
-};
-
-$('#ai').onclick = runAI;
-$('#goal').addEventListener('keydown', (e) => { if (e.key === 'Enter') runAI(); });
-$('#saved').onclick = loadSaved;
-
-$('#clear').onclick = async () => {
-  const ok = confirm('清空已找到的岗位？\n\n会删除：岗位库 + 来源记录 + 搜索历史\n会保留：投递账本（避免重复投递）');
-  if (!ok) return;
-  try {
-    const r = await fetch('/api/clean', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{}',
-    }).then((x) => x.json());
-    state.jobs = [];
-    $('#summary').innerHTML = `已清空：<b>${r.cleared.postings}</b> 条来源记录 / <b>${r.cleared.clusters}</b> 个岗位（账本保留）`;
-    renderList();
-    loadStats();
-  } catch (e) {
-    $('#summary').innerHTML = '<span class="errline">清空失败：' + esc(e.message) + '</span>';
-  }
-};
-$('#go').onclick = search;
-$('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
-$('#filter').addEventListener('input', (e) => { state.filter = e.target.value; renderList(); });
-$('#openBrowser').onclick = async () => {
-  const btn = $('#openBrowser');
-  btn.disabled = true;
-  btn.textContent = '打开中…';
-  try {
-    await fetch('/api/browser/ensure', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ source: state.waitingSource || undefined }),
-    }).then((x) => x.json());
-    btn.textContent = '已切到那个窗口';
-  } catch {
-    btn.textContent = '打开失败';
-  } finally {
-    setTimeout(() => { btn.disabled = false; btn.textContent = '打开浏览器窗口'; }, 4000);
-  }
-};
-
-// ---------------------------------------------------------------- apply (ledger)
-
-const modal = $('#modal');
-let pendingFingerprint = null;
-let modalMode = 'apply';
-
-const ANSWER_LABELS = {
-  rightToWork: '工作许可',
-  expectedSalary: '期望月薪',
-  experienceLabel: '年限',
-  educationLabel: '学历',
-  fluentLanguages: '语言',
-  programmingLanguages: '编程语言',
-  databases: '数据库',
-  defaultRadio: '其余 Yes/No',
-};
-
-function showBanner(text) {
-  $('#bannerText').textContent = text;
-  $('#banner').classList.add('show');
-}
-
-async function openApply(fp) {
-  modalMode = 'apply';
-  pendingFingerprint = fp;
-  $('#mDry').style.display = '';
-  $('#mSubmit').style.display = '';
-  $('#mContact').style.display = 'none';
-  const job = state.jobs.find((j) => j.fingerprint === fp);
-  $('#mTitle').textContent = job ? job.title : '投递';
-  $('#mSub').textContent = job ? [job.company, job.location].filter(Boolean).join(' · ') : '';
-  $('#mAnswers').innerHTML = '加载中…';
-  $('#mHint').innerHTML = '试填会走完整个流程，停在 Review 页，不会点提交。<br />提交会代表你向雇主发送这份申请，并记入账本，不可撤销。';
-  modal.classList.add('show');
-  try {
-    const r = await fetch('/api/answers').then((x) => x.json());
-    if (r.error) throw new Error(r.error);
-    $('#mAnswers').innerHTML = Object.entries(r.answers)
-      .map(([k, v]) => `<b>${esc(ANSWER_LABELS[k] || k)}</b><span>${esc(Array.isArray(v) ? v.join(', ') : v)}</span>`)
-      .join('');
-  } catch (e) {
-    $('#mAnswers').innerHTML = `<b>答案表</b><span>${esc(e.message)}（设置 JOBSDB_SKILL_DIR）</span>`;
-  }
-}
-
-async function runApply(submit) {
-  if (!pendingFingerprint) return;
-  const btns = [$('#mDry'), $('#mSubmit'), $('#mCancel')];
-  btns.forEach((b) => { b.disabled = true; });
-  $('#mHint').textContent = submit ? '正在提交…' : '正在试填，走到 Review 页…';
-  try {
-    const r = await fetch('/api/apply', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ fingerprint: pendingFingerprint, submit }),
-    }).then((x) => x.json());
-
-    if (r.error && !r.ledger) throw new Error(r.error);
-    const st = r.state || (r.ledger && r.ledger.status) || 'error';
-    const label = (STATUS_LABEL[st] || [st])[0];
-    $('#mHint').textContent = `结果：${label}${r.path ? ' · ' + r.path : ''}${r.error ? ' · ' + r.error : ''}`;
-    if (r.screenshot) {
-      $('#mHint').innerHTML += `<br /><a href="/shots/${encodeURIComponent(r.screenshot)}" target="_blank" style="color:#9db8ff">查看截图</a>`;
-    }
-    const job = state.jobs.find((j) => j.fingerprint === pendingFingerprint);
-    if (job && r.ledger) job.application = r.ledger;
-    renderList();
-    if (st === 'login-required') showBanner('需要在浏览器窗口里登录 JobsDB 一次，登录后重试。');
-    if (st === 'challenge') showBanner('JobsDB 返回了验证页，请在浏览器窗口里手动通过，然后重试。');
-  } catch (e) {
-    $('#mHint').textContent = '失败：' + e.message;
-  } finally {
-    btns.forEach((b) => { b.disabled = false; });
-  }
-}
-
-$('#list').addEventListener('click', (e) => {
-  const a = e.target.closest('[data-apply]');
-  if (a) {
-    e.preventDefault();
-    openApply(a.dataset.apply);
+async function loadEmailQueue() {
+  const r = await fetch('/api/email/queue').then((x) => x.json());
+  state.emailQueue = r.queue || [];
+  const box = $('#emailList');
+  if (!state.emailQueue.length) {
+    box.innerHTML = '<div class="empty">No job drafts queued yet. Run a search in Tab 1 first.</div>';
     return;
   }
-  const c = e.target.closest('[data-contact]');
-  if (c) {
-    e.preventDefault();
-    openContact(c.dataset.contact);
-  }
-});
+  box.innerHTML = state.emailQueue.map((item) => `
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+        <input type="checkbox" data-approve="${esc(item.key)}" ${item.approved ? 'checked' : ''} ${item.sent ? 'disabled' : ''} />
+        <b>${esc(item.title)} - ${esc(item.company)}</b>
+        <span class="badge">${item.sent ? 'SENT' : (item.approved ? 'APPROVED' : 'PENDING')}</span>
+        <div class="spacer"></div>
+        <a class="open" href="${esc(item.url || '#')}" target="_blank">View Job</a>
+      </div>
+      <div class="field"><label>Recipient Email</label><input data-to="${esc(item.key)}" value="${esc(item.to || '')}" ${item.sent ? 'disabled' : ''} /></div>
+      <div class="field"><label>Subject</label><input data-subj="${esc(item.key)}" value="${esc(item.subject || '')}" ${item.sent ? 'disabled' : ''} /></div>
+      <div class="field"><label>Body</label><textarea rows="4" data-body="${esc(item.key)}" ${item.sent ? 'disabled' : ''}>${esc(item.body || '')}</textarea></div>
+    </div>
+  `).join('');
 
-// ------------------------------------------------------------- contact (Boss)
-
-async function openContact(fp) {
-  modalMode = 'contact';
-  pendingFingerprint = fp;
-  const job = state.jobs.find((j) => j.fingerprint === fp);
-  $('#mTitle').textContent = job ? job.title : '打招呼';
-  $('#mSub').textContent = job ? [job.company, job.location].filter(Boolean).join(' · ') : '';
-  $('#mAnswers').innerHTML =
-    '<b>发送内容</b><span>Boss 固定模板：您好，对您发布的大模型…很感兴趣，希望您可以看到我的简历 😊</span>';
-  $('#mHint').innerHTML =
-    '点「立即沟通」后 Boss 会立刻把这条模板发给 HR，不可撤回。<br />自定义话术要之后在聊天框补发（本工具不做）。';
-  $('#mDry').style.display = 'none';
-  $('#mSubmit').style.display = 'none';
-  $('#mContact').style.display = '';
-  modal.classList.add('show');
+  box.querySelectorAll('[data-approve]').forEach((el) => {
+    el.onchange = () => updateDraft(el.dataset.approve, { approved: el.checked });
+  });
+  box.querySelectorAll('[data-to]').forEach((el) => {
+    el.onchange = () => updateDraft(el.dataset.to, { to: el.value });
+  });
+  box.querySelectorAll('[data-subj]').forEach((el) => {
+    el.onchange = () => updateDraft(el.dataset.subj, { subject: el.value });
+  });
+  box.querySelectorAll('[data-body]').forEach((el) => {
+    el.onchange = () => updateDraft(el.dataset.body, { body: el.value });
+  });
 }
 
-async function runContact() {
-  if (!pendingFingerprint) return;
-  const btn = $('#mContact');
-  btn.disabled = true;
-  $('#mHint').textContent = '正在打开岗位页并点击「立即沟通」…';
-  try {
-    const r = await fetch('/api/contact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ fingerprint: pendingFingerprint }),
-    }).then((x) => x.json());
-
-    if (r.error && !r.ledger) throw new Error(r.error);
-    const st = r.state || (r.ledger && r.ledger.status) || 'error';
-    const label = (STATUS_LABEL[st] || [st])[0];
-    $('#mHint').textContent = `结果：${label}${r.today != null ? `（今日 ${r.today}/${r.cap}）` : ''}${r.error ? ' · ' + r.error : ''}`;
-    if (r.screenshot) {
-      $('#mHint').innerHTML += `<br /><a href="/shots/${encodeURIComponent(r.screenshot)}" target="_blank" style="color:#9db8ff">查看会话截图</a>`;
-    }
-    const job = state.jobs.find((j) => j.fingerprint === pendingFingerprint);
-    if (job && r.ledger) job.application = r.ledger;
-    renderList();
-    loadStats();
-    if (st === 'login-required') showBanner('Boss 需要登录：请在浏览器窗口里登录一次，然后重试。');
-    if (st === 'challenge') showBanner('Boss 返回了验证页，请在浏览器窗口里手动通过。');
-  } catch (e) {
-    $('#mHint').textContent = '失败：' + e.message;
-  } finally {
-    btn.disabled = false;
-  }
+async function updateDraft(key, patch) {
+  await fetch('/api/email/update', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ key, ...patch }),
+  });
 }
 
-$('#mContact').onclick = runContact;
-$('#mCancel').onclick = () => { modal.classList.remove('show'); pendingFingerprint = null; };
-$('#mDry').onclick = () => runApply(false);
-$('#mSubmit').onclick = () => runApply(true);
-modal.addEventListener('click', (e) => {
-  if (e.target === modal) { modal.classList.remove('show'); pendingFingerprint = null; }
+$('#refreshEmail').onclick = loadEmailQueue;
+$('#sendApproved').onclick = async () => {
+  $('#emailResults').innerHTML = 'Checking settings and dispatching approved emails...';
+  const r = await fetch('/api/email/send', { method: 'POST' }).then((x) => x.json());
+  if (!r.ok) {
+    $('#emailResults').innerHTML = `<div class="errline">${esc(r.error)}</div>`;
+    return;
+  }
+  $('#emailResults').innerHTML = (r.results || [])
+    .map((x) => `<div class="${x.ok ? 'okline' : 'errline'}">${esc(x.company)}: ${esc(x.message)}</div>`)
+    .join('');
+  loadEmailQueue();
+};
+
+async function loadSettings() {
+  const s = await fetch('/api/settings').then((x) => x.json());
+  $('#setApiKey').value = s.llm.apiKey || '';
+  $('#setModel').value = s.llm.model || 'deepseek-chat';
+  $('#setFullName').value = s.profile.fullName || '';
+  $('#setCandEmail').value = s.profile.email || '';
+  $('#setCandPhone').value = s.profile.phone || '';
+  $('#setSkills').value = (s.profile.skills || []).join(', ');
+  $('#setMaxPages').value = s.filters?.maxPages ?? 2;
+  $('#setMaxCards').value = s.filters?.maxCardsPerPage ?? 10;
+  $('#setMinSal').value = s.filters?.minSalaryHkd ?? 0;
+  $('#setMaxSal').value = s.filters?.maxSalaryHkd ?? 0;
+  $('#setMaxExp').value = s.filters?.maxRequiredExperienceYears ?? 5;
+  $('#setMinSkills').value = s.filters?.minSkillOverlap ?? 0;
+  $('#setMaxAge').value = s.filters?.maxJobAgeDays ?? 0;
+  $('#setBannedTitles').value = (s.filters?.disallowedTitleKeywords || []).join(', ');
+  $('#setFetchDetails').checked = s.filters?.fetchJobDetails !== false;
+  $('#quickPages').value = s.filters?.maxPages ?? 2;
+  $('#quickMaxExp').value = s.filters?.maxRequiredExperienceYears ?? 5;
+  $('#quickMinSal').value = s.filters?.minSalaryHkd ?? 0;
+  $('#quickMaxSal').value = s.filters?.maxSalaryHkd ?? 0;
+  $('#setDryRun').value = String(s.email.dryRun !== false);
+  $('#setSmtpHost').value = s.email.smtpServer || 'smtp.gmail.com';
+  $('#setSmtpPort').value = s.email.smtpPort || 587;
+  $('#setSender').value = s.email.sender || '';
+  $('#setPass').value = s.email.password || '';
+  $('#setTargetTo').value = s.email.targetRecipient || '';
+  $('#setAllowList').value = (s.email.allowedRecipients || []).join(', ');
+  $('#setCvPath').value = s.email.cvPath || '';
+}
+
+$('#saveSettings').onclick = async () => {
+  const payload = {
+    llm: { apiKey: $('#setApiKey').value.trim(), model: $('#setModel').value.trim() },
+    profile: {
+      fullName: $('#setFullName').value.trim(),
+      email: $('#setCandEmail').value.trim(),
+      phone: $('#setCandPhone').value.trim(),
+      skills: $('#setSkills').value,
+    },
+    filters: {
+      maxPages: Number($('#setMaxPages').value || 2),
+      maxCardsPerPage: Number($('#setMaxCards').value || 10),
+      minSalaryHkd: Number($('#setMinSal').value || 0),
+      maxSalaryHkd: Number($('#setMaxSal').value || 0),
+      maxRequiredExperienceYears: Number($('#setMaxExp').value || 5),
+      minSkillOverlap: Number($('#setMinSkills').value || 0),
+      maxJobAgeDays: Number($('#setMaxAge').value || 0),
+      disallowedTitleKeywords: $('#setBannedTitles').value,
+      fetchJobDetails: $('#setFetchDetails').checked,
+    },
+    email: {
+      dryRun: $('#setDryRun').value === 'true',
+      smtpServer: $('#setSmtpHost').value.trim(),
+      smtpPort: Number($('#setSmtpPort').value || 587),
+      sender: $('#setSender').value.trim(),
+      password: $('#setPass').value.trim(),
+      targetRecipient: $('#setTargetTo').value.trim(),
+      allowedRecipients: $('#setAllowList').value,
+      cvPath: $('#setCvPath').value.trim(),
+    },
+  };
+  const r = await fetch('/api/settings', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).then((x) => x.json());
+  $('#saveMsg').innerHTML = r.ok ? '<span class="okline">Settings saved and Pre-flight checks refreshed.</span>' : '<span class="errline">Save failed</span>';
+  await refreshPreflight();
+};
+
+async function loadSources() {
+  const r = await fetch('/api/sources').then((x) => x.json());
+  state.sources = r.sources || [];
+  const saved = JSON.parse(localStorage.getItem('sources') || 'null');
+  state.picked = saved && saved.length ? new Set(saved) : new Set(state.sources.map((s) => s.id));
+  renderChips();
+}
+async function loadStats() {
+  const s = await fetch('/api/stats').then((x) => x.json());
+  $('#dbstat').innerHTML = `<b>${s.clusters}</b> jobs &middot; <b>${s.postings}</b> source records`;
+}
+async function loadSaved() {
+  const r = await fetch('/api/jobs?limit=300').then((x) => x.json());
+  state.jobs = r.jobs || [];
+  $('#summary').innerHTML = `Local SQLite DB: <b>${state.jobs.length}</b> saved jobs`;
+  renderList();
+}
+
+$('#go').onclick = search;
+$('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+$('#ai').onclick = runAI;
+$('#goal').addEventListener('keydown', (e) => { if (e.key === 'Enter') runAI(); });
+async function stopAnyRun() {
+  $('#stopSearch').disabled = true;
+  $('#stopSearch').textContent = 'Stopping...';
+  $('#stop').disabled = true;
+  await fetch('/api/stop', { method: 'POST' }).catch(() => {});
+  if (state.searchAbort) state.searchAbort.abort();
+  await loadSaved();
+}
+$('#stopSearch').onclick = stopAnyRun;
+$('#stop').onclick = stopAnyRun;
+$('#saved').onclick = loadSaved;
+$('#filter').addEventListener('input', (e) => { state.filter = e.target.value; renderList(); });
+$('#clear').onclick = async () => {
+  if (!confirm('Clear all discovered jobs from SQLite?')) return;
+  await fetch('/api/clean', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  state.jobs = [];
+  renderList();
+  loadStats();
+};
+$('#openBrowser').onclick = () => fetch('/api/browser/ensure', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ source: state.waitingSource || 'jobsdb' }),
 });
 
-loadSources().then(loadStats).then(loadSaved);
+loadSources().then(loadStats).then(loadSaved).then(loadSettings).then(refreshPreflight);
 </script>
 </body>
 </html>

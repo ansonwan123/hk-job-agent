@@ -1,22 +1,20 @@
 /**
- * Multi-source job discovery — local app.
+ * Multi-source job discovery & unified console -- local server.
  *
- * Zero dependencies. Node 24 (global fetch + WebSocket + node:sqlite).
+ * Zero dependencies. Requires Node >= 22.5 (global fetch + WebSocket + node:sqlite + node:tls).
  *
  *   node app/server.mjs [--port 8787]
- *
- * Sources are adapters under ./adapters, each exporting:
- *   { id, label, region, kind: 'api'|'browser', note, search(query, ctx) -> Job[] }
- *
- * A Job is the normalized shape built by lib/normalize.mjs.
  */
 import http from 'node:http';
+import tls from 'node:tls';
+import net from 'node:net';
 import { readFile } from 'node:fs/promises';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, extname, join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, extname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { makeJob } from './lib/normalize.mjs';
+import { evaluateJob } from './lib/filter.mjs';
 import * as store from './lib/store.mjs';
 import * as cdp from './lib/cdp.mjs';
 import { applyToJob, answersSnapshot, flowAvailable } from './lib/apply.mjs';
@@ -28,9 +26,12 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(HERE, 'public');
 const DATA = join(HERE, 'data');
 const SHOTS = join(DATA, 'shots');
+const LOCAL_CFG_PATH = join(HERE, 'config.local.json');
+const APPROVAL_STORE_PATH = join(DATA, 'email-approval-queue.json');
 
 const ADAPTERS = [
   (await import('./adapters/jobsdb.mjs')).default,
+  (await import('./adapters/ctgoodjobs.mjs')).default,
   (await import('./adapters/boss.mjs')).default,
   (await import('./adapters/unitree.mjs')).default,
   (await import('./adapters/tencent.mjs')).default,
@@ -44,7 +45,274 @@ const PORT = Number(process.argv.includes('--port') ? process.argv[process.argv.
 
 store.init(join(DATA, 'jobs.db'));
 
-const health = new Map(ADAPTERS.map((a) => [a.id, { id: a.id, label: a.label, region: a.region, kind: a.kind, note: a.note, status: 'idle', ms: 0, found: 0, error: null, at: null }]));
+const health = new Map(
+  ADAPTERS.map((a) => [
+    a.id,
+    { id: a.id, label: a.label, region: a.region, kind: a.kind, note: a.note, status: 'idle', ms: 0, found: 0, error: null, at: null },
+  ])
+);
+
+// ---------------------------------------------------------------- JSON helpers
+
+function readJsonSafe(p, fallback) {
+  try {
+    return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonSafe(p, data) {
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(p, JSON.stringify(data, null, 2) + '\n', 'utf8');
+}
+
+const APP_CONFIG = readJsonSafe(join(HERE, 'config.json'), {});
+
+function mergedSettings() {
+  const local = readJsonSafe(LOCAL_CFG_PATH, {});
+  const llm = llmConfig();
+  return {
+    llm: {
+      baseURL: llm.baseURL,
+      model: llm.model,
+      apiKey: llm.apiKey,
+      hasKey: Boolean(llm.apiKey),
+    },
+    filters: {
+      maxPages: Number(local.filters?.maxPages ?? APP_CONFIG.filters?.maxPages ?? 2),
+      maxCardsPerPage: Number(local.filters?.maxCardsPerPage ?? APP_CONFIG.filters?.maxCardsPerPage ?? 10),
+      fetchJobDetails: local.filters?.fetchJobDetails !== undefined
+        ? Boolean(local.filters.fetchJobDetails)
+        : (APP_CONFIG.filters?.fetchJobDetails !== false),
+      minSalaryHkd: Number(local.filters?.minSalaryHkd ?? APP_CONFIG.filters?.minSalaryHkd ?? 0),
+      maxSalaryHkd: Number(local.filters?.maxSalaryHkd ?? APP_CONFIG.filters?.maxSalaryHkd ?? 0),
+      maxRequiredExperienceYears: Number(local.filters?.maxRequiredExperienceYears ?? APP_CONFIG.filters?.maxRequiredExperienceYears ?? 5),
+      minSkillOverlap: Number(local.filters?.minSkillOverlap ?? APP_CONFIG.filters?.minSkillOverlap ?? 0),
+      maxJobAgeDays: Number(local.filters?.maxJobAgeDays ?? APP_CONFIG.filters?.maxJobAgeDays ?? 0),
+      disallowedTitleKeywords: Array.isArray(local.filters?.disallowedTitleKeywords)
+        ? local.filters.disallowedTitleKeywords
+        : (APP_CONFIG.filters?.disallowedTitleKeywords || []),
+    },
+    profile: {
+      fullName: local.profile?.fullName || 'Candidate',
+      email: local.profile?.email || '',
+      phone: local.profile?.phone || '',
+      skills: local.profile?.skills || ['python', 'sql', 'machine learning', 'llm'],
+    },
+    email: {
+      smtpServer: local.email?.smtpServer || APP_CONFIG.email?.smtpServer || 'smtp.gmail.com',
+      smtpPort: Number(local.email?.smtpPort || APP_CONFIG.email?.smtpPort || 587),
+      sender: process.env.EMAIL_SENDER || local.email?.sender || '',
+      password: process.env.EMAIL_SMTP_PASSWORD || local.email?.password || '',
+      targetRecipient: local.email?.targetRecipient || '',
+      allowedRecipients: local.email?.allowedRecipients || [],
+      cvPath: local.email?.cvPath || '',
+      dryRun: local.email?.dryRun !== undefined ? Boolean(local.email.dryRun) : true,
+    },
+  };
+}
+
+// ---------------------------------------------------------- Pre-flight Checker
+
+async function runPreflight({ mode = 'search', sources = [], goal = '', q = '' } = {}) {
+  const errors = [];
+  const warnings = [];
+  const cfg = mergedSettings();
+  const picked = sources.length ? sources : ADAPTERS.map((a) => a.id);
+  const needsBrowser = ADAPTERS.some((a) => picked.includes(a.id) && a.kind === 'browser');
+
+  if (mode === 'search' && !String(q || '').trim()) {
+    errors.push('Search keywords are required before starting a search.');
+  }
+  if (mode === 'agent') {
+    if (!String(goal || '').trim()) errors.push('AI search goal is required.');
+    if (!llmAvailable()) {
+      errors.push('Missing DeepSeek API Key: please enter DEEPSEEK_API_KEY in Settings and save before running AI Search.');
+    }
+  } else if (!llmAvailable()) {
+    warnings.push('DEEPSEEK_API_KEY is not set (Keyword Search works normally, but AI Search is locked).');
+  }
+
+  let cdpStatus = { reachable: false };
+  if (needsBrowser) {
+    cdpStatus = await cdp.probe();
+    if (!cdpStatus.reachable && !cdpStatus.chrome) {
+      errors.push('Browser source selected (JobsDB / CTgoodjobs / Boss), but Chrome/Edge was not found and CDP 9222 is unreachable.');
+    } else if (!cdpStatus.reachable) {
+      warnings.push('Chrome CDP 9222 is not active yet (Chrome will auto-launch when you run a browser search).');
+    }
+  }
+
+  if (cfg.email.cvPath && !existsSync(cfg.email.cvPath)) {
+    warnings.push(`CV attachment path does not exist: ${cfg.email.cvPath} (emails will send without CV attachment).`);
+  }
+
+  if (mode === 'send-live') {
+    if (!cfg.email.smtpServer || !cfg.email.sender || !cfg.email.password) {
+      errors.push('Live Send requires SMTP Server, Sender Email, and App Password in Settings.');
+    }
+  }
+
+  return {
+    ok: errors.length === 0,
+    errors,
+    warnings,
+    llmReady: llmAvailable(),
+    cdpReachable: Boolean(cdpStatus.reachable),
+    smtpReady: Boolean(cfg.email.smtpServer && cfg.email.sender && cfg.email.password),
+  };
+}
+
+// ------------------------------------------------ Built-in Zero-Dep SMTP Client
+
+function sendSmtpMail({ host, port, user, pass, from, to, subject, body, attachmentPath }) {
+  return new Promise((resolve, reject) => {
+    const cleanPass = String(pass || '').replace(/\s+/g, '');
+    const boundary = `----=_Part_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+    const lines = [
+      `From: <${from}>`,
+      `To: <${to}>`,
+      `Subject: =?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`,
+      'MIME-Version: 1.0',
+      `Content-Type: multipart/mixed; boundary="${boundary}"`,
+      '',
+      `--${boundary}`,
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(body, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n'),
+    ];
+
+    if (attachmentPath && existsSync(attachmentPath)) {
+      const fileBuf = readFileSync(attachmentPath);
+      const fname = basename(attachmentPath);
+      lines.push(
+        `--${boundary}`,
+        `Content-Type: application/pdf; name="${fname}"`,
+        `Content-Disposition: attachment; filename="${fname}"`,
+        'Content-Transfer-Encoding: base64',
+        '',
+        fileBuf.toString('base64').replace(/(.{76})/g, '$1\r\n')
+      );
+    }
+    lines.push(`--${boundary}--`, '');
+    const rawMsg = lines.join('\r\n').replace(/^\./gm, '..');
+
+    let step = 0;
+    let buf = '';
+    let socket = port === 465
+      ? tls.connect({ host, port, servername: host, timeout: 20000 })
+      : net.connect({ host, port, timeout: 20000 });
+
+    const sendCmd = (cmd) => socket.write(cmd + '\r\n');
+    const fail = (err) => {
+      try { socket.destroy(); } catch {}
+      reject(err instanceof Error ? err : new Error(String(err)));
+    };
+
+    const attachHandlers = (sock) => {
+      sock.on('error', fail);
+      sock.on('timeout', () => fail(new Error('SMTP connection timeout')));
+      sock.on('data', (chunk) => {
+        buf += chunk.toString('utf8');
+        const parts = buf.split('\r\n');
+        buf = parts.pop() || '';
+        for (const line of parts) {
+          if (!line || /^\d{3}-/.test(line)) continue;
+          const code = Number(line.slice(0, 3));
+          if (code >= 400) return fail(new Error(`SMTP ${line}`));
+
+          if (step === 0 && code === 220) {
+            step = 1;
+            sendCmd('EHLO localhost');
+          } else if (step === 1 && code === 250) {
+            if (port !== 465) {
+              step = 2;
+              sendCmd('STARTTLS');
+            } else {
+              step = 4;
+              sendCmd('AUTH LOGIN');
+            }
+          } else if (step === 2 && code === 220) {
+            step = 3;
+            sock.removeAllListeners('data');
+            sock.removeAllListeners('error');
+            const tlsSock = tls.connect({ socket: sock, servername: host });
+            socket = tlsSock;
+            attachHandlers(tlsSock);
+            tlsSock.once('secureConnect', () => sendCmd('EHLO localhost'));
+          } else if (step === 3 && code === 250) {
+            step = 4;
+            sendCmd('AUTH LOGIN');
+          } else if (step === 4 && code === 334) {
+            step = 5;
+            sendCmd(Buffer.from(user, 'utf8').toString('base64'));
+          } else if (step === 5 && code === 334) {
+            step = 6;
+            sendCmd(Buffer.from(cleanPass, 'utf8').toString('base64'));
+          } else if (step === 6 && code === 235) {
+            step = 7;
+            sendCmd(`MAIL FROM:<${from}>`);
+          } else if (step === 7 && code === 250) {
+            step = 8;
+            sendCmd(`RCPT TO:<${to}>`);
+          } else if (step === 8 && (code === 250 || code === 251)) {
+            step = 9;
+            sendCmd('DATA');
+          } else if (step === 9 && code === 354) {
+            step = 10;
+            socket.write(rawMsg + '\r\n.\r\n');
+          } else if (step === 10 && code === 250) {
+            step = 11;
+            sendCmd('QUIT');
+            resolve({ ok: true });
+          }
+        }
+      });
+    };
+    attachHandlers(socket);
+  });
+}
+
+// --------------------------------------------------------- Approval Queue Sync
+
+function syncApprovalQueueFromClusters(clusters) {
+  const queue = readJsonSafe(APPROVAL_STORE_PATH, {});
+  const cfg = mergedSettings();
+  const skillsStr = (cfg.profile.skills || []).slice(0, 8).join(', ') || 'Python, SQL, Machine Learning, LLM';
+  let added = 0;
+
+  for (const c of clusters) {
+    const key = c.fingerprint;
+    if (!key || queue[key]) continue;
+    const primary = (c.postings && c.postings[0]) || {};
+    const role = c.title || 'AI / Machine Learning Role';
+    const company = c.company || 'Hiring Team';
+    const url = primary.url || '';
+    queue[key] = {
+      key,
+      title: role,
+      company,
+      source: primary.source || '',
+      url,
+      to: cfg.email.targetRecipient || '',
+      subject: `Application for ${role} - ${cfg.profile.fullName}`,
+      body:
+        `Dear ${company} Hiring Team,\n\n` +
+        `I am writing to apply for the ${role} position at ${company}${url ? ` (${url})` : ''}.\n\n` +
+        `I bring hands-on experience in ${skillsStr} and practical problem-solving skills. ` +
+        `My CV is attached for your review, and I would welcome the opportunity to discuss how I can contribute.\n\n` +
+        `Best regards,\n${cfg.profile.fullName}\n${cfg.profile.email} | ${cfg.profile.phone}`,
+      approved: false,
+      sent: false,
+      sentAt: null,
+    };
+    added++;
+  }
+  writeJsonSafe(APPROVAL_STORE_PATH, queue);
+  return { queue: Object.values(queue), added };
+}
 
 // ---------------------------------------------------------------- HTTP helpers
 
@@ -83,7 +351,6 @@ let applying = false;
 let contacting = false;
 let agentRunning = false;
 
-/** One cancellable run at a time (the stop button targets it). */
 const runCtl = { ac: null };
 const beginRun = () => {
   const ac = new AbortController();
@@ -94,16 +361,36 @@ const endRun = (ac) => {
   if (runCtl.ac === ac) runCtl.ac = null;
 };
 
-const APP_CONFIG = JSON.parse(readFileSync(join(HERE, 'config.json'), 'utf8'));
 const browserProfileDir = () =>
   process.env.JOB_RADAR_PROFILE || APP_CONFIG.browser?.profileDir || join(DATA, 'chrome-profile');
 
-async function runSearch(query, picked) {
+async function runSearch(query, picked, signal = null, overrides = {}) {
   const q = String(query || '').trim();
+  const baseCfg = mergedSettings();
+  const cfg = {
+    ...baseCfg,
+    filters: {
+      ...baseCfg.filters,
+      ...(overrides.maxPages ? { maxPages: Number(overrides.maxPages) } : {}),
+      ...(overrides.maxRequiredExperienceYears !== undefined && overrides.maxRequiredExperienceYears !== ''
+        ? { maxRequiredExperienceYears: Number(overrides.maxRequiredExperienceYears) }
+        : {}),
+      ...(overrides.minSalaryHkd !== undefined && overrides.minSalaryHkd !== ''
+        ? { minSalaryHkd: Number(overrides.minSalaryHkd) }
+        : {}),
+      ...(overrides.maxSalaryHkd !== undefined && overrides.maxSalaryHkd !== ''
+        ? { maxSalaryHkd: Number(overrides.maxSalaryHkd) }
+        : {}),
+    },
+  };
+  const applyFilters = overrides.applyFilters !== false;
   const active = ADAPTERS.filter((a) => picked.includes(a.id));
-  const limit = 40;
+  const limit = 60;
 
-  // Sources not in this run must not keep last run's numbers on screen.
+  if (active.some((a) => a.kind === 'browser')) {
+    await cdp.ensureBrowser({ profileDir: browserProfileDir() });
+  }
+
   for (const h of health.values()) {
     if (!picked.includes(h.id)) {
       h.status = 'idle';
@@ -114,9 +401,6 @@ async function runSearch(query, picked) {
     }
   }
 
-  // Browser adapters share one Chrome; running two at once makes them navigate
-  // over each other (JobsDB ends up staring at zhipin). API sources are cheap,
-  // so they stay parallel; browser sources run one after another.
   const runOne = async (a) => {
     const h = health.get(a.id);
     const t0 = Date.now();
@@ -124,16 +408,20 @@ async function runSearch(query, picked) {
     h.error = null;
     h.waiting = null;
     try {
-      const out = await withTimeout(
-        a.search(q, {
-          limit,
-          cdp,
-          // Browser adapters use this to say "I'm blocked on the human".
-          onWait: (info) => {
-            h.waiting = info;
-          },
-        }),
-        a.kind === 'browser' ? 150000 : 20000
+      const out = await withAbort(
+        withTimeout(
+          a.search(q, {
+            limit,
+            cdp,
+            settings: cfg,
+            signal,
+            onWait: (info) => {
+              h.waiting = info;
+            },
+          }),
+          a.kind === 'browser' ? 210000 : 20000
+        ),
+        signal
       );
       const jobs = (Array.isArray(out) ? out : out.jobs || []).map((j) => makeJob(a, j));
       h.status = 'ok';
@@ -155,15 +443,31 @@ async function runSearch(query, picked) {
   const apiAdapters = active.filter((a) => a.kind !== 'browser');
   const browserAdapters = active.filter((a) => a.kind === 'browser');
   const results = await Promise.all(apiAdapters.map(runOne));
-  for (const a of browserAdapters) results.push(await runOne(a));
+  for (const a of browserAdapters) {
+    if (signal?.aborted) break;
+    results.push(await runOne(a));
+  }
 
-  const jobs = results.flatMap((r) => r.jobs);
+  const rawJobs = results.flatMap((r) => r.jobs);
+  let filteredOut = 0;
+  const jobs = applyFilters
+    ? rawJobs.filter((j) => {
+        const verdict = evaluateJob(j, cfg);
+        if (!verdict.pass) filteredOut++;
+        return verdict.pass;
+      })
+    : rawJobs;
+
   const { fresh } = store.upsert(jobs);
   const clusters = store.clustersByIds([...new Set(jobs.map((j) => j.cluster))]);
   store.recordRun({ query: q, sources: picked.join(','), found: jobs.length, fresh: fresh.length });
+  syncApprovalQueueFromClusters(clusters);
 
   return {
     query: q,
+    stopped: Boolean(signal?.aborted),
+    rawFound: rawJobs.length,
+    filteredOut,
     found: jobs.length,
     fresh: fresh.length,
     clusters: clusters.length,
@@ -176,6 +480,19 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(`timeout ${ms}ms`)), ms))]);
 }
 
+function withAbort(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.resolve({ jobs: [] });
+  return new Promise((resolve, reject) => {
+    const onAbort = () => resolve({ jobs: [] });
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (v) => { signal.removeEventListener('abort', onAbort); resolve(v); },
+      (e) => { signal.removeEventListener('abort', onAbort); if (signal.aborted) resolve({ jobs: [] }); else reject(e); }
+    );
+  });
+}
+
 // ---------------------------------------------------------------------- server
 
 const server = http.createServer(async (req, res) => {
@@ -186,22 +503,170 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && (await serveStatic(res, url.pathname.slice(1)))) return;
 
+    // ---- Pre-flight & Settings ------------------------------------------
+
+    if (url.pathname === '/api/preflight' && req.method === 'POST') {
+      const b = await body(req);
+      return json(res, 200, await runPreflight(b));
+    }
+
+    if (url.pathname === '/api/settings' && req.method === 'GET') {
+      return json(res, 200, mergedSettings());
+    }
+
+    if (url.pathname === '/api/settings' && req.method === 'POST') {
+      const b = await body(req);
+      const cur = readJsonSafe(LOCAL_CFG_PATH, {});
+      if (b.llm) {
+        cur.llm = {
+          baseURL: String(b.llm.baseURL || cur.llm?.baseURL || 'https://api.deepseek.com/v1').trim(),
+          model: String(b.llm.model || cur.llm?.model || 'deepseek-chat').trim(),
+          apiKey: String(b.llm.apiKey !== undefined ? b.llm.apiKey : cur.llm?.apiKey || '').trim(),
+        };
+        if (cur.llm.apiKey) process.env.DEEPSEEK_API_KEY = cur.llm.apiKey;
+      }
+      if (b.filters) {
+        cur.filters = {
+          maxPages: Math.max(1, Math.min(10, Number(b.filters.maxPages ?? 2))),
+          maxCardsPerPage: Math.max(1, Math.min(25, Number(b.filters.maxCardsPerPage ?? 10))),
+          fetchJobDetails: Boolean(b.filters.fetchJobDetails),
+          minSalaryHkd: Number(b.filters.minSalaryHkd ?? 0),
+          maxSalaryHkd: Number(b.filters.maxSalaryHkd ?? 0),
+          maxRequiredExperienceYears: Number(b.filters.maxRequiredExperienceYears ?? 5),
+          minSkillOverlap: Number(b.filters.minSkillOverlap ?? 0),
+          maxJobAgeDays: Number(b.filters.maxJobAgeDays ?? 0),
+          disallowedTitleKeywords: Array.isArray(b.filters.disallowedTitleKeywords)
+            ? b.filters.disallowedTitleKeywords
+            : String(b.filters.disallowedTitleKeywords || '').split(',').map((x) => x.trim()).filter(Boolean),
+        };
+      }
+      if (b.profile) {
+        cur.profile = {
+          fullName: String(b.profile.fullName || 'Candidate').trim(),
+          email: String(b.profile.email || '').trim(),
+          phone: String(b.profile.phone || '').trim(),
+          skills: Array.isArray(b.profile.skills)
+            ? b.profile.skills
+            : String(b.profile.skills || '').split(',').map((x) => x.trim()).filter(Boolean),
+        };
+      }
+      if (b.email) {
+        cur.email = {
+          smtpServer: String(b.email.smtpServer || 'smtp.gmail.com').trim(),
+          smtpPort: Number(b.email.smtpPort || 587),
+          sender: String(b.email.sender || '').trim(),
+          password: String(b.email.password || '').trim(),
+          targetRecipient: String(b.email.targetRecipient || '').trim(),
+          allowedRecipients: Array.isArray(b.email.allowedRecipients)
+            ? b.email.allowedRecipients
+            : String(b.email.allowedRecipients || '').split(',').map((x) => x.trim()).filter(Boolean),
+          cvPath: String(b.email.cvPath || '').trim(),
+          dryRun: b.email.dryRun !== false,
+        };
+      }
+      writeJsonSafe(LOCAL_CFG_PATH, cur);
+      return json(res, 200, { ok: true, settings: mergedSettings() });
+    }
+
+    // ---- Email Approval Gate --------------------------------------------
+
+    if (url.pathname === '/api/email/queue' && req.method === 'GET') {
+      const synced = syncApprovalQueueFromClusters(store.listClusters({ limit: 200 }));
+      return json(res, 200, { queue: synced.queue });
+    }
+
+    if (url.pathname === '/api/email/update' && req.method === 'POST') {
+      const b = await body(req);
+      const queue = readJsonSafe(APPROVAL_STORE_PATH, {});
+      if (b.key && queue[b.key]) {
+        if (b.to !== undefined) queue[b.key].to = String(b.to).trim();
+        if (b.subject !== undefined) queue[b.key].subject = String(b.subject);
+        if (b.body !== undefined) queue[b.key].body = String(b.body);
+        if (b.approved !== undefined) queue[b.key].approved = Boolean(b.approved);
+        writeJsonSafe(APPROVAL_STORE_PATH, queue);
+      }
+      return json(res, 200, { ok: true, queue: Object.values(queue) });
+    }
+
+    if (url.pathname === '/api/email/send' && req.method === 'POST') {
+      const cfg = mergedSettings().email;
+      const pre = await runPreflight({ mode: cfg.dryRun ? 'dry' : 'send-live' });
+      if (!pre.ok) return json(res, 400, { ok: false, error: pre.errors.join('; ') });
+
+      const queue = readJsonSafe(APPROVAL_STORE_PATH, {});
+      const targets = Object.values(queue).filter((item) => item.approved && !item.sent);
+      if (!targets.length) return json(res, 400, { ok: false, error: 'No approved unsent drafts selected.' });
+
+      const allowSet = new Set((cfg.allowedRecipients || []).map((x) => x.toLowerCase()));
+      const results = [];
+
+      for (const item of targets) {
+        const to = String(item.to || '').trim();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) {
+          results.push({ key: item.key, company: item.company, ok: false, message: 'Invalid or empty recipient email address' });
+          continue;
+        }
+        if (allowSet.size > 0 && !allowSet.has(to.toLowerCase())) {
+          results.push({ key: item.key, company: item.company, ok: false, message: `${to} is not in allowedRecipients allowlist` });
+          continue;
+        }
+        if (cfg.dryRun) {
+          results.push({ key: item.key, company: item.company, ok: true, message: `[DRY RUN] Simulated email to ${to}` });
+          continue;
+        }
+        try {
+          await sendSmtpMail({
+            host: cfg.smtpServer,
+            port: cfg.smtpPort,
+            user: cfg.sender,
+            pass: cfg.password,
+            from: cfg.sender,
+            to,
+            subject: item.subject,
+            body: item.body,
+            attachmentPath: cfg.cvPath,
+          });
+          queue[item.key].sent = true;
+          queue[item.key].sentAt = new Date().toISOString();
+          results.push({ key: item.key, company: item.company, ok: true, message: `Sent live email to ${to}` });
+        } catch (err) {
+          results.push({ key: item.key, company: item.company, ok: false, message: String(err.message || err) });
+        }
+      }
+
+      writeJsonSafe(APPROVAL_STORE_PATH, queue);
+      return json(res, 200, { ok: true, results, queue: Object.values(queue) });
+    }
+
+    // ---- Search & Agent Routes ------------------------------------------
+
     if (url.pathname === '/api/sources') {
       return json(res, 200, { sources: [...health.values()] });
     }
 
     if (url.pathname === '/api/search' && req.method === 'POST') {
-      if (searching) return json(res, 429, { error: 'another search is running' });
+      if (searching) return json(res, 429, { error: 'Another search is already running' });
       const b = await body(req);
       const picked = Array.isArray(b.sources) && b.sources.length ? b.sources : ADAPTERS.map((a) => a.id);
+      const pre = await runPreflight({ mode: 'search', sources: picked, q: b.q });
+      if (!pre.ok) return json(res, 400, { error: pre.errors.join('; ') });
+
       searching = true;
+      const ac = beginRun();
       const t0 = Date.now();
       try {
-        const out = await runSearch(b.q, picked);
+        const out = await runSearch(b.q, picked, ac.signal, {
+          maxPages: b.maxPages,
+          maxRequiredExperienceYears: b.maxRequiredExperienceYears,
+          minSalaryHkd: b.minSalaryHkd,
+          maxSalaryHkd: b.maxSalaryHkd,
+          applyFilters: b.applyFilters !== false,
+        });
         out.ms = Date.now() - t0;
         return json(res, 200, out);
       } finally {
         searching = false;
+        endRun(ac);
       }
     }
 
@@ -228,8 +693,6 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/browser/ensure' && req.method === 'POST') {
       const b = await body(req).catch(() => ({}));
       const info = await cdp.ensureBrowser({ profileDir: browserProfileDir() });
-      // Focus the tab the user actually needs: the one they asked for, else
-      // whichever source is currently blocked on a human.
       let key = b.source;
       if (!key) {
         const waiting = [...health.values()].find((h) => h.waiting || h.needsHuman);
@@ -244,11 +707,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/jobsdb/status') {
-      const s = await cdp.probe();
-      return json(res, 200, s);
+      return json(res, 200, await cdp.probe());
     }
-
-    // ---- apply + ledger -------------------------------------------------
 
     if (url.pathname === '/api/stop' && req.method === 'POST') {
       if (!runCtl.ac) return json(res, 200, { stopped: false, reason: 'nothing running' });
@@ -257,28 +717,34 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/agent' && req.method === 'POST') {
-      if (!llmAvailable()) return json(res, 400, { error: 'no LLM key: set DEEPSEEK_API_KEY or app/config.local.json' });
-      if (agentRunning) return json(res, 429, { error: 'agent is already running' });
       const b = await body(req);
-      const goal = String(b.goal || '').trim();
-      if (!goal) return json(res, 400, { error: 'goal is required' });
       const sources = Array.isArray(b.sources) && b.sources.length ? b.sources : null;
+      const pre = await runPreflight({ mode: 'agent', sources: sources || [], goal: b.goal });
+      if (!pre.ok) return json(res, 400, { ok: false, error: pre.errors.join('; ') });
+      if (agentRunning) return json(res, 429, { error: 'AI agent is already running' });
 
       agentRunning = true;
       const ac = beginRun();
       const t0 = Date.now();
       try {
-        const out = await runAgent(goal, {
+        const activeList = sources ? ADAPTERS.filter((a) => sources.includes(a.id)) : ADAPTERS;
+        if (activeList.some((a) => a.kind === 'browser')) {
+          await cdp.ensureBrowser({ profileDir: browserProfileDir() });
+        }
+        const out = await runAgent(String(b.goal).trim(), {
           adapters: ADAPTERS,
           cdp,
           sources,
           waitMs: Number(b.waitMs ?? 45000),
           signal: ac.signal,
+          settings: mergedSettings(),
         });
         const ids = [...new Set((out.jobs || []).map((j) => j.cluster).filter(Boolean))];
+        const clusters = ids.length ? store.clustersByIds(ids) : [];
+        syncApprovalQueueFromClusters(clusters);
         return json(res, 200, {
           ...out,
-          jobs: ids.length ? store.clustersByIds(ids) : [],
+          jobs: clusters,
           ms: Date.now() - t0,
         });
       } catch (err) {
@@ -317,8 +783,7 @@ const server = http.createServer(async (req, res) => {
         if (!flowAvailable()) {
           return json(res, 500, { error: 'apply-flow.js missing; set JOBSDB_SKILL_DIR', ledger: null });
         }
-        const browser = await cdp.ensureBrowser({ profileDir: browserProfileDir() });
-        void browser;
+        await cdp.ensureBrowser({ profileDir: browserProfileDir() });
         const result = await applyToJob({ cdp, jobId: posting.source_id, submit });
 
         const ledger = store.recordApplication({
@@ -348,8 +813,6 @@ const server = http.createServer(async (req, res) => {
         applying = false;
       }
     }
-
-    // ---- Boss: contact (打招呼) -----------------------------------------
 
     if (url.pathname === '/api/contact' && req.method === 'POST') {
       if (contacting) return json(res, 429, { error: 'another contact is running' });
@@ -383,7 +846,7 @@ const server = http.createServer(async (req, res) => {
           status: result.state,
           path: result.path,
           steps: ['open:job_detail', 'click:.btn-startchat'],
-          answers: { greeting: 'auto: Boss 固定模板' },
+          answers: { greeting: 'auto: Boss fixed template' },
           screenshot: result.screenshot,
           error: result.error || null,
         });
@@ -435,6 +898,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`job-radar listening on http://127.0.0.1:${PORT}`);
-  console.log(`sources: ${ADAPTERS.map((a) => a.id).join(', ')}`);
+  console.log(`job-radar unified server listening on http://127.0.0.1:${PORT}`);
+  console.log(`sources (${ADAPTERS.length}): ${ADAPTERS.map((a) => a.id).join(', ')}`);
 });

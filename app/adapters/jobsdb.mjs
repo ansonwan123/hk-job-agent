@@ -52,63 +52,120 @@ function urlsFor(q) {
   return list;
 }
 
+const DETAIL_TEXT = `(() => {
+  const el = document.querySelector('[data-automation="jobAdDetails"], main, article') || document.body;
+  return el ? (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 4000) : '';
+})()`;
+
+function pageUrl(base, page) {
+  if (page <= 1) return base;
+  const u = new URL(base);
+  u.searchParams.set('page', String(page));
+  return u.toString();
+}
+
 export default {
   id: 'jobsdb',
   label: 'JobsDB',
   region: 'HK',
   kind: 'browser',
-  note: '经 CDP 驱动你自己的 Chrome；验证页出现时会等你手动过一次（最多 2 分钟），通过后自动继续',
+  note: 'Drives Chrome via CDP; waits if verification appears, supports multi-page scraping and detail page reading',
 
-  async search(q, { cdp, limit = 40, onWait, waitMs = 110000 } = {}) {
+  async search(q, { cdp, limit = 60, onWait, waitMs = 110000, settings = {}, signal = null } = {}) {
     let lastHuman = null;
+    const maxPages = Math.max(1, Math.min(10, Number(settings.filters?.maxPages || 1)));
+    const readDetails = Boolean(settings.filters?.fetchJobDetails);
+    const maxDetails = Math.max(1, Math.min(25, Number(settings.filters?.maxCardsPerPage || 10)));
 
-    for (const url of urlsFor(q)) {
+    for (const baseUrl of urlsFor(q)) {
+      if (signal?.aborted) break;
+      const seenIds = new Set();
+      const collected = [];
+
       const res = await cdp.withTab(
         async (session) => {
-          const ready = async (s) => {
-            const st = await s.evaluate(PROBE);
-            if (st.challenge) return { challenge: true, url: st.url };
-            if (st.cards > 0) return { cards: st.cards };
-            return null;
-          };
+          for (let page = 1; page <= maxPages; page++) {
+            if (signal?.aborted || collected.length >= limit) break;
+            const url = pageUrl(baseUrl, page);
 
-          let hit = await cdp.navigate(session, url, ready, { timeoutMs: 18000 });
+            const ready = async (s) => {
+              const st = await s.evaluate(PROBE);
+              if (st.challenge) return { challenge: true, url: st.url };
+              if (st.cards > 0) return { cards: st.cards };
+              return null;
+            };
 
-          if (hit && hit.challenge) {
-            // 把这张标签页切到前台，用户才知道要点哪——然后等最多 110 秒
-            await cdp.focusTab('jobsdb').catch(() => {});
-            onWait?.({ reason: 'challenge', url });
-            hit = await cdp.waitFor(
-              session,
-              async (s) => {
-                const st = await s.evaluate(PROBE);
-                if (st.challenge) return null;
-                if (st.cards > 0) return { cards: st.cards };
-                return null;
-              },
-              { timeoutMs: waitMs, pollMs: 1500 }
-            );
-            onWait?.(null);
-            if (!hit) return { jobs: [], needsHuman: { reason: 'challenge-timeout', url } };
+            let hit = await cdp.navigate(session, url, ready, { timeoutMs: 18000 });
+
+            if (hit && hit.challenge) {
+              await cdp.focusTab('jobsdb').catch(() => {});
+              onWait?.({ reason: 'challenge', url });
+              hit = await cdp.waitFor(
+                session,
+                async (s) => {
+                  const st = await s.evaluate(PROBE);
+                  if (st.challenge) return null;
+                  if (st.cards > 0) return { cards: st.cards };
+                  return null;
+                },
+                { timeoutMs: waitMs, pollMs: 1500 }
+              );
+              onWait?.(null);
+              if (!hit) return { jobs: collected, needsHuman: { reason: 'challenge-timeout', url } };
+            }
+
+            if (!hit) {
+              if (page === 1) return { jobs: [], needsHuman: { reason: 'no-cards-timeout', url } };
+              break;
+            }
+
+            const rows = (await session.evaluate(EXTRACT)) || [];
+            const pageRows = rows.filter((r) => {
+              if (seenIds.has(r.id)) return false;
+              seenIds.add(r.id);
+              return true;
+            });
+            if (!pageRows.length) break;
+
+            if (readDetails) {
+              for (const row of pageRows.slice(0, maxDetails)) {
+                if (signal?.aborted || !row.url) break;
+                try {
+                  await session.send('Page.navigate', { url: row.url }, 15000).catch(() => {});
+                  const loaded = await cdp.waitFor(
+                    session,
+                    async (s) => {
+                      const info = await s.evaluate('({ href: location.href, len: document.body ? document.body.innerText.length : 0 })');
+                      return info && info.href.includes('/job/' + row.id) && info.len > 400 ? true : null;
+                    },
+                    { timeoutMs: 9000, pollMs: 600 }
+                  );
+                  if (loaded) {
+                    const detail = await session.evaluate(DETAIL_TEXT).catch(() => '');
+                    if (detail && detail.length > row.text.length) row.text = detail;
+                  }
+                } catch {
+                  /* keep card summary */
+                }
+              }
+            }
+
+            collected.push(...pageRows);
           }
 
-          if (!hit) return { jobs: [], needsHuman: { reason: 'no-cards-timeout', url } };
-
-          const rows = await session.evaluate(EXTRACT);
-          return { jobs: rows };
+          return { jobs: collected };
         },
-        // 直接在目标地址上开标签页；about:blank + navigate 会 race，留下空白页
-        url,
+        baseUrl,
         'jobsdb',
         'hk.jobsdb.com'
       );
 
       if (res.needsHuman) {
         lastHuman = res.needsHuman;
-        continue;
+        if (!res.jobs || !res.jobs.length) continue;
       }
 
-      const jobs = res.jobs
+      const jobs = (res.jobs || [])
         .filter((r) => matches(q, r.title, r.company, r.location, r.salary, r.text))
         .slice(0, limit)
         .map((r) => ({

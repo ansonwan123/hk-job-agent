@@ -107,7 +107,7 @@ function parseFinal(text) {
  * @param {string} goal 自然语言意图
  * @param {{adapters: any[], cdp: any, limit?: number}} ctx
  */
-export async function runAgent(goal, { adapters, cdp, limit = 12, sources = null, waitMs = 45000, signal = null }) {
+export async function runAgent(goal, { adapters, cdp, limit = 12, sources = null, waitMs = 45000, signal = null, settings = {} }) {
   if (!llmAvailable()) throw new Error('no LLM key: set DEEPSEEK_API_KEY or app/config.local.json');
 
   // The UI's source chips are authoritative: never touch a site the user did not pick.
@@ -177,7 +177,7 @@ export async function runAgent(goal, { adapters, cdp, limit = 12, sources = null
             signal.addEventListener('abort', () => rej(new Error('stopped by user')), { once: true });
           });
           const out = await Promise.race([
-            adapter.search(args.query, { limit: 15, cdp, waitMs }),
+            adapter.search(args.query, { limit: 15, cdp, waitMs, settings, signal }),
             new Promise((_, rej) => setTimeout(() => rej(new Error('tool timeout 45s')), 45000)),
             aborted,
           ]);
