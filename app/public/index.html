@@ -92,6 +92,19 @@
   .modal-actions button { padding: 7px 14px; border-radius: 8px; background: #1d2536; border: 1px solid #33405c; color: #cbd3e6; cursor: pointer; font-size: 13px; }
   .modal-actions .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 
+  /* assistant */
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ff9a9a; margin-left: 6px; vertical-align: middle; }
+  .chat { display: flex; flex-direction: column; gap: 10px; max-height: 54vh; overflow: auto; padding: 4px 2px 12px; }
+  .msg { max-width: 80%; padding: 9px 12px; border-radius: 10px; font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
+  .msg.user { align-self: flex-end; background: #243049; border: 1px solid #33405c; }
+  .msg.ai { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
+  .msg.notice { align-self: flex-start; background: #241d0e; border: 1px solid #6b5320; color: #f0c674; }
+  .msg.error { align-self: flex-start; background: #241010; border: 1px solid #6b2b2b; color: #ff9a9a; }
+  .msg .at { display: block; font-size: 10px; color: var(--muted); margin-top: 4px; }
+  .chat-input { display: flex; gap: 8px; }
+  .chat-input input { flex: 1; background: #10131a; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .chat-empty { color: var(--muted); text-align: center; padding: 30px; }
+
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
@@ -121,6 +134,7 @@
     <button class="tab active" data-tab="search">1. Multi-Source Job Search</button>
     <button class="tab" data-tab="email">2. Email Approval Gate</button>
     <button class="tab" data-tab="settings">3. API Keys &amp; Settings</button>
+    <button class="tab" data-tab="chat">4. AI Assistant <span id="chatDot" class="dot" style="display:none"></span></button>
   </div>
 
   <!-- TAB 1: SEARCH -->
@@ -175,6 +189,7 @@
       <span id="summary">-</span>
       <div class="spacer"></div>
       <button id="saved" class="mini">Reload Local DB</button>
+      <button id="applyAll" class="mini">Apply All</button>
       <button id="clear" class="mini">Clear Jobs</button>
       <input id="filter" placeholder="Filter loaded jobs..." />
     </div>
@@ -308,6 +323,20 @@
     <button id="saveSettings" class="primary" style="width:100%;padding:10px">Save Settings &amp; Re-run Pre-flight Check</button>
     <div id="saveMsg" style="margin-top:8px"></div>
   </div>
+  <!-- TAB 4: AI ASSISTANT -->
+  <div class="pane" id="pane-chat">
+    <div class="toolbar">
+      <span id="chatSummary">Ask about results, failures, or anything that needs your action.</span>
+      <div class="spacer"></div>
+      <button id="chatRefresh" class="mini">Refresh</button>
+    </div>
+    <div class="chat" id="chatList"></div>
+    <div class="chat-input">
+      <input id="chatText" placeholder="e.g. Cloudflare is done, retry / why did 3 jobs fail?" autocomplete="off" />
+      <button class="primary" id="chatSend">Send</button>
+    </div>
+  </div>
+
   <div class="modal" id="modal">
     <div class="modal-box">
       <h2 id="mTitle">Apply</h2>
@@ -869,6 +898,126 @@ $('#list').addEventListener('click', (e) => {
   const c = e.target.closest('[data-contact]');
   if (c) { e.preventDefault(); openContact(c.dataset.contact); }
 });
+
+// ---------------------------------------------------------------- assistant (tab 4)
+
+state.chatMessages = [];
+state.chatSeen = 0;
+
+function renderChat(msgs) {
+  const box = $('#chatList');
+  if (!msgs.length) {
+    box.innerHTML = '<div class="chat-empty">No messages yet. The assistant writes here when a site needs your action.</div>';
+    return;
+  }
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  box.innerHTML = msgs
+    .map((m) => {
+      const cls = m.role === 'user' ? 'user' : m.kind === 'notice' ? 'notice' : m.kind === 'error' ? 'error' : 'ai';
+      return `<div class="msg ${cls}">${esc(m.text)}<span class="at">${esc(new Date(m.at).toLocaleTimeString())}</span></div>`;
+    })
+    .join('');
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+async function loadChat() {
+  try {
+    const r = await fetch('/api/chat').then((x) => x.json());
+    state.chatMessages = r.messages || [];
+    renderChat(state.chatMessages);
+    const onChat = document.querySelector('.tab.active')?.dataset.tab === 'chat';
+    if (onChat) {
+      state.chatSeen = state.chatMessages.length;
+      $('#chatDot').style.display = 'none';
+    } else if (state.chatMessages.length > state.chatSeen) {
+      $('#chatDot').style.display = '';
+    }
+  } catch {
+    /* server down; keep the old thread */
+  }
+}
+
+async function sendChat() {
+  const text = $('#chatText').value.trim();
+  if (!text) return;
+  $('#chatText').value = '';
+  state.chatMessages.push({ role: 'user', text, at: new Date().toISOString() });
+  renderChat(state.chatMessages);
+  $('#chatSend').disabled = true;
+  $('#chatSend').textContent = '...';
+  try {
+    const r = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+    }).then((x) => x.json());
+    if (r.error) throw new Error(r.error);
+    state.chatMessages = r.messages || state.chatMessages;
+    renderChat(state.chatMessages);
+  } catch (e) {
+    state.chatMessages.push({ role: 'ai', kind: 'error', text: 'Assistant unavailable: ' + e.message, at: new Date().toISOString() });
+    renderChat(state.chatMessages);
+  } finally {
+    $('#chatSend').disabled = false;
+    $('#chatSend').textContent = 'Send';
+    $('#chatText').focus();
+  }
+}
+
+$('#chatSend').onclick = sendChat;
+$('#chatText').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
+$('#chatRefresh').onclick = loadChat;
+document.querySelectorAll('.tab').forEach((btn) => {
+  const prev = btn.onclick;
+  btn.onclick = (ev) => {
+    if (prev) prev.call(btn, ev);
+    if (btn.dataset.tab === 'chat') {
+      state.chatSeen = state.chatMessages.length;
+      $('#chatDot').style.display = 'none';
+      loadChat();
+    }
+  };
+});
+
+// ---------------------------------------------------------------- apply all
+
+$('#applyAll').onclick = async () => {
+  const todo = (state.jobs || []).filter(
+    (j) => (j.postings || []).some((p) => p.source === 'jobsdb') && !(j.application && LOCKED.has(j.application.status))
+  );
+  if (!todo.length) {
+    $('#summary').textContent = 'Nothing to apply to: no JobsDB jobs without an existing application.';
+    return;
+  }
+  if (!confirm(`Batch apply to ${todo.length} JobsDB job(s)?\nAt most 10 per run.`)) return;
+  const submit = confirm('Submit for real?\n\nOK = send the applications\nCancel = dry run only (stops at the review page)');
+  const btn = $('#applyAll');
+  btn.disabled = true;
+  btn.textContent = submit ? 'Submitting...' : 'Dry running...';
+  $('#summary').textContent = submit ? 'Batch submitting...' : 'Batch dry run...';
+  try {
+    const r = await fetch('/api/apply-all', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ submit, limit: 10 }),
+    }).then((x) => x.json());
+    if (r.error) throw new Error(r.error);
+    const done = (r.results || []).filter((x) => x.state === 'submitted' || x.state === 'review').length;
+    $('#summary').innerHTML = `Batch: ${r.attempted || 0} attempted &middot; ${done} ok &middot; ${
+      r.stopped ? '<span class="errline">stopped: ' + esc(r.stopped) + '</span>' : 'finished'
+    }`;
+    await loadSaved();
+    loadChat();
+  } catch (e) {
+    $('#summary').innerHTML = '<span class="errline">Batch failed: ' + esc(e.message) + '</span>';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Apply All';
+  }
+};
+
+loadChat();
+setInterval(loadChat, 5000);
 </script>
 </body>
 </html>

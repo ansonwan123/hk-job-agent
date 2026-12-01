@@ -21,6 +21,7 @@ import { applyToJob, answersSnapshot, flowAvailable } from './lib/apply.mjs';
 import { contactJob } from './lib/contact.mjs';
 import { runAgent } from './lib/agent.mjs';
 import { llmAvailable, llmConfig } from './lib/llm.mjs';
+import * as chatStore from './lib/chat.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(HERE, 'public');
@@ -44,6 +45,27 @@ const ADAPTERS = [
 const PORT = Number(process.argv.includes('--port') ? process.argv[process.argv.indexOf('--port') + 1] : 8787);
 
 store.init(join(DATA, 'jobs.db'));
+chatStore.init(join(DATA, 'chat.json'));
+
+/** Append a notice, but never twice in a row with the same text. */
+function notifyOnce(text, kind = 'notice') {
+  const last = chatStore.list().slice(-1)[0];
+  if (last && last.text === text) return last;
+  return chatStore.append('ai', text, kind);
+}
+
+/** Live snapshot handed to the assistant so it never has to guess numbers. */
+function chatContext() {
+  const s = store.stats();
+  const waiting = [...health.values()].filter((h) => h.needsHuman || h.waiting);
+  const lines = [
+    `本地岗位库：${s.clusters} 个岗位 / ${s.postings} 条来源记录`,
+    `需要人处理：${waiting.length ? waiting.map((h) => `${h.label}(${h.needsHuman ? h.needsHuman.reason : 'waiting'})`).join('、') : '无'}`,
+    `可用来源：${ADAPTERS.map((a) => a.id).join(', ')}`,
+    `能力：关键词搜索、AI 搜索、JobsDB 批量投递(apply-all)、Boss 打招呼、导出邮件草稿`,
+  ];
+  return lines.join('\n');
+}
 
 const health = new Map(
   ADAPTERS.map((a) => [
@@ -463,6 +485,13 @@ async function runSearch(query, picked, signal = null, overrides = {}) {
   store.recordRun({ query: q, sources: picked.join(','), found: jobs.length, fresh: fresh.length });
   syncApprovalQueueFromClusters(clusters);
 
+  // Tell the user, in the assistant tab, when a site is waiting on them.
+  const waiting = picked.map((id) => health.get(id)).filter((h) => h && h.needsHuman);
+  for (const h of waiting) {
+    const what = h.needsHuman.reason === 'challenge-timeout' ? 'Cloudflare 验证' : h.needsHuman.reason === 'login-required' ? '登录' : h.needsHuman.reason;
+    notifyOnce(`${h.label} 这次没抓到：需要你过一下${what}。浏览器窗口已经切到那一页，处理完跟我说一声，我重跑。`);
+  }
+
   return {
     query: q,
     stopped: Boolean(signal?.aborted),
@@ -761,6 +790,100 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/llm') {
       const c = llmConfig();
       return json(res, 200, { available: llmAvailable(), model: c.model, baseURL: c.baseURL });
+    }
+
+    if (url.pathname === '/api/chat' && req.method === 'GET') {
+      return json(res, 200, { messages: chatStore.list(), available: llmAvailable() });
+    }
+
+    if (url.pathname === '/api/chat' && req.method === 'POST') {
+      if (!llmAvailable()) return json(res, 400, { error: 'no LLM key; set it in Settings first' });
+      const b = await body(req);
+      const text = String(b.text || '').trim();
+      if (!text) return json(res, 400, { error: 'text is required' });
+      const msg = await chatStore.reply(text, chatContext());
+      return json(res, 200, { reply: msg, messages: chatStore.list() });
+    }
+
+    if (url.pathname === '/api/chat/notify' && req.method === 'POST') {
+      const b = await body(req);
+      const text = String(b.text || '').trim();
+      if (!text) return json(res, 400, { error: 'text is required' });
+      return json(res, 200, { message: chatStore.append('ai', text, b.kind || 'notice') });
+    }
+
+    if (url.pathname === '/api/apply-all' && req.method === 'POST') {
+      if (applying) return json(res, 429, { error: 'another application is running' });
+      const b = await body(req);
+      const submit = b.submit === true;
+      const limit = Math.max(1, Math.min(Number(b.limit) || 10, 25));
+
+      const todo = [];
+      for (const c of store.listClusters({ limit: 500 })) {
+        const p = (c.postings || []).find((x) => x.source === 'jobsdb');
+        if (!p) continue;
+        const st = c.application && c.application.status;
+        if (st && ['submitted', 'already-applied', 'contacted'].includes(st)) continue;
+        todo.push({ fingerprint: c.fingerprint, title: c.title, jobId: p.source_id ?? p.sourceId });
+        if (todo.length >= limit) break;
+      }
+      if (!todo.length) return json(res, 200, { submit, requested: 0, results: [], stopped: 'nothing-to-apply' });
+      if (!flowAvailable()) return json(res, 500, { error: 'apply-flow.js missing', results: [] });
+
+      applying = true;
+      const results = [];
+      let stopped = null;
+      try {
+        await cdp.ensureBrowser({ profileDir: browserProfileDir() });
+        for (const t of todo) {
+          try {
+            const r = await applyToJob({ cdp, jobId: t.jobId, submit });
+            store.recordApplication({
+              fingerprint: t.fingerprint,
+              source: 'jobsdb',
+              jobId: t.jobId,
+              mode: submit ? 'submit' : 'dry-run',
+              status: r.state,
+              path: r.path,
+              steps: r.steps,
+              answers: r.answers,
+              screenshot: r.screenshot,
+              error: r.error || (r.diagnose ? JSON.stringify(r.diagnose) : null),
+            });
+            results.push({ fingerprint: t.fingerprint, title: t.title, state: r.state, path: r.path, error: r.error || null });
+            if (['login-required', 'challenge'].includes(r.state)) {
+              stopped = r.state;
+              break;
+            }
+          } catch (err) {
+            store.recordApplication({
+              fingerprint: t.fingerprint,
+              source: 'jobsdb',
+              jobId: t.jobId,
+              mode: submit ? 'submit' : 'dry-run',
+              status: 'error',
+              error: String(err.message || err),
+            });
+            results.push({ fingerprint: t.fingerprint, title: t.title, state: 'error', error: String(err.message || err) });
+          }
+        }
+      } finally {
+        applying = false;
+      }
+
+      if (stopped) {
+        notifyOnce(
+          `批量投递停在第 ${results.length} 个：${stopped === 'challenge' ? 'JobsDB 出了 Cloudflare 验证' : 'JobsDB 需要登录'}。你去浏览器窗口处理一下，回来告诉我，我继续剩下的。`
+        );
+      }
+      return json(res, 200, {
+        submit,
+        requested: todo.length,
+        attempted: results.length,
+        applied: results.filter((r) => r.state === 'submitted').length,
+        stopped,
+        results,
+      });
     }
 
     if (url.pathname === '/api/apply' && req.method === 'POST') {
