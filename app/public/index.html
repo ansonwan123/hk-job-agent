@@ -123,6 +123,7 @@
     <h1>HK Job <span>Agent</span></h1>
     <div class="sub">Single Node.js Server &middot; SQLite Storage &middot; Pre-flight Gate</div>
     <div class="spacer"></div>
+    <button id="notifyBtn" class="mini" title="Desktop notifications for challenges, errors and finished runs">Enable alerts</button>
     <div class="stat" id="dbstat">-</div>
   </header>
 
@@ -924,19 +925,75 @@ function renderChat(msgs) {
 async function loadChat() {
   try {
     const r = await fetch('/api/chat').then((x) => x.json());
-    state.chatMessages = r.messages || [];
-    renderChat(state.chatMessages);
+    const msgs = r.messages || [];
+    state.chatMessages = msgs;
+    renderChat(msgs);
+
+    // Desktop notification for anything the agent raised since the last poll.
+    const newest = msgs.length ? new Date(msgs[msgs.length - 1].at).getTime() : 0;
+    if (state.chatWatermark == null) {
+      state.chatWatermark = newest; // first load: never replay history
+    } else if (newest > state.chatWatermark) {
+      const fresh = msgs.filter((m) => m.role === 'ai' && new Date(m.at).getTime() > state.chatWatermark);
+      state.chatWatermark = newest;
+      const onChatFocused = document.hasFocus() && document.querySelector('.tab.active')?.dataset.tab === 'chat';
+      if (!onChatFocused) {
+        for (const m of fresh.slice(-3)) {
+          const title = m.kind === 'notice' ? 'HK Job Agent · 需要你处理' : m.kind === 'error' ? 'HK Job Agent · 出错' : 'HK Job Agent';
+          notifyDesktop(title, m.text, m.id);
+        }
+      }
+    }
+
     const onChat = document.querySelector('.tab.active')?.dataset.tab === 'chat';
     if (onChat) {
-      state.chatSeen = state.chatMessages.length;
+      state.chatSeen = msgs.length;
       $('#chatDot').style.display = 'none';
-    } else if (state.chatMessages.length > state.chatSeen) {
+    } else if (msgs.length > state.chatSeen) {
       $('#chatDot').style.display = '';
     }
   } catch {
     /* server down; keep the old thread */
   }
 }
+
+// ---------------------------------------------------------------- desktop notifications
+
+function notifyDesktop(title, body, tag) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const n = new Notification(title, { body: String(body).slice(0, 220), tag, renotify: false });
+    n.onclick = () => {
+      window.focus();
+      document.querySelector('[data-tab="chat"]')?.click();
+      n.close();
+    };
+  } catch {
+    /* some platforms refuse without a service worker */
+  }
+}
+
+function paintNotifyBtn() {
+  const btn = $('#notifyBtn');
+  if (!('Notification' in window)) {
+    btn.textContent = 'No notifications';
+    btn.disabled = true;
+    return;
+  }
+  const p = Notification.permission;
+  btn.textContent = p === 'granted' ? 'Alerts on' : p === 'denied' ? 'Alerts blocked' : 'Enable alerts';
+  btn.disabled = p === 'denied';
+}
+
+$('#notifyBtn').onclick = async () => {
+  if (!('Notification' in window)) return;
+  await Notification.requestPermission().catch(() => {});
+  paintNotifyBtn();
+  if (Notification.permission === 'granted') {
+    notifyDesktop('HK Job Agent', 'Alerts are on. You will be told when a site asks for verification or a run finishes.');
+  }
+};
+paintNotifyBtn();
 
 async function sendChat() {
   const text = $('#chatText').value.trim();
