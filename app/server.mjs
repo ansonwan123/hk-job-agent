@@ -54,6 +54,35 @@ function notifyOnce(text, kind = 'notice') {
   return chatStore.append('ai', text, kind);
 }
 
+/**
+ * Tell the assistant tab what an AI run did. Without this the run only appears
+ * in the search pane, and a Cloudflare/login wall never reaches the user.
+ */
+function reportAgentRun(out, kept) {
+  const steps = out.steps || [];
+  const searched = steps.filter((s) => s.tool === 'search_jobs');
+  const bySource = new Map();
+  for (const s of searched) {
+    if (!s.source) continue;
+    bySource.set(s.source, (bySource.get(s.source) || 0) + (s.count || 0));
+  }
+
+  const lines = [`AI 搜索完成：保留 ${kept} 个岗位，${out.rounds || 0} 轮，${Math.round((out.ms || 0) / 1000)} 秒。`];
+  if (bySource.size) {
+    const parts = [...bySource].map(([id, n]) => `${ADAPTERS.find((a) => a.id === id)?.label || id} ${n} 条`);
+    lines.push(`查了：${parts.join('、')}`);
+  }
+  if (out.note) lines.push(out.note);
+  if (out.forced) lines.push('（轮次用尽，按已有结果收尾）');
+  chatStore.append('ai', lines.join('\n'), 'run');
+
+  for (const s of steps.filter((x) => x.needsHuman)) {
+    const label = ADAPTERS.find((a) => a.id === s.source)?.label || s.source;
+    const why = s.needsHuman === 'challenge-timeout' ? 'Cloudflare 验证没在等待时间内通过' : s.needsHuman;
+    notifyOnce(`${label} 需要你处理：${why}。浏览器窗口已经切到那一页，处理完跟我说一声，我重跑。`);
+  }
+}
+
 /** Live snapshot handed to the assistant so it never has to guess numbers. */
 function chatContext() {
   const s = store.stats();
@@ -439,6 +468,10 @@ async function runSearch(query, picked, signal = null, overrides = {}) {
             signal,
             onWait: (info) => {
               h.waiting = info;
+              if (info && info.reason) {
+                const what = info.reason === 'challenge' ? 'Cloudflare 验证' : info.reason === 'login' ? '登录' : info.reason;
+                notifyOnce(`${a.label} 卡在${what}，浏览器已经切到那一页。你在窗口里处理一下，我这边会继续等。`);
+              }
             },
           }),
           a.kind === 'browser' ? 210000 : 20000
@@ -490,6 +523,23 @@ async function runSearch(query, picked, signal = null, overrides = {}) {
   for (const h of waiting) {
     const what = h.needsHuman.reason === 'challenge-timeout' ? 'Cloudflare 验证' : h.needsHuman.reason === 'login-required' ? '登录' : h.needsHuman.reason;
     notifyOnce(`${h.label} 这次没抓到：需要你过一下${what}。浏览器窗口已经切到那一页，处理完跟我说一声，我重跑。`);
+  }
+  if (!signal?.aborted) {
+    const failed = picked.map((id) => health.get(id)).filter((h) => h && h.status === 'error');
+    const failLine = failed.length
+      ? `失败：${failed.map((h) => `${h.label}(${(h.error || 'error').slice(0, 80)})`).join('、')}`
+      : '';
+    chatStore.append(
+      'ai',
+      [
+        `搜索完成：「${q}」保留 ${jobs.length} 个（原始 ${rawJobs.length}，过滤掉 ${filteredOut}），新增 ${fresh.length} 个。`,
+        failLine,
+        waiting.length ? '有来源需要你处理，见上一条。' : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      'run'
+    );
   }
 
   return {
@@ -767,10 +817,17 @@ const server = http.createServer(async (req, res) => {
           waitMs: Number(b.waitMs ?? 45000),
           signal: ac.signal,
           settings: mergedSettings(),
+          onWait: (info) => {
+            if (!info || !info.reason) return;
+            const label = ADAPTERS.find((a) => a.id === info.source)?.label || info.source || '站点';
+            const what = info.reason === 'challenge' ? 'Cloudflare 验证' : info.reason === 'login' ? '登录' : info.reason;
+            notifyOnce(`${label} 卡在${what}，浏览器已经切到那一页。你在窗口里处理一下，我这边会继续等。`);
+          },
         });
         const ids = [...new Set((out.jobs || []).map((j) => j.cluster).filter(Boolean))];
         const clusters = ids.length ? store.clustersByIds(ids) : [];
         syncApprovalQueueFromClusters(clusters);
+        reportAgentRun({ ...out, ms: Date.now() - t0 }, clusters.length);
         return json(res, 200, {
           ...out,
           jobs: clusters,
@@ -778,9 +835,12 @@ const server = http.createServer(async (req, res) => {
         });
       } catch (err) {
         if (ac.signal.aborted) {
+          notifyOnce(`AI 搜索已停止（你按了停止），已有结果保留。`, 'run');
           return json(res, 499, { ok: false, error: 'stopped by user', ms: Date.now() - t0 });
         }
-        return json(res, 500, { ok: false, error: String(err.message || err), ms: Date.now() - t0 });
+        const msg = String(err.message || err);
+        notifyOnce(`AI 搜索失败：${msg}`, 'error');
+        return json(res, 500, { ok: false, error: msg, ms: Date.now() - t0 });
       } finally {
         agentRunning = false;
         endRun(ac);
