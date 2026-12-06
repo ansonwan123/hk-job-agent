@@ -185,6 +185,7 @@
       <div class="spacer"></div>
       <button id="saved" class="mini">Reload Local DB</button>
       <button id="applyAll" class="mini">Apply All</button>
+      <button id="greetAll" class="mini">Greet All</button>
       <button id="clear" class="mini">Clear Jobs</button>
       <input id="filter" placeholder="Filter loaded jobs..." />
     </div>
@@ -720,6 +721,7 @@ async function openApply(fp) {
   pendingFingerprint = fp;
   $('#mDry').style.display = '';
   $('#mSubmit').style.display = '';
+  $('#mSubmit').textContent = 'Submit';
   $('#mContact').style.display = 'none';
   const job = state.jobs.find((j) => j.fingerprint === fp);
   $('#mTitle').textContent = job ? job.title : 'Apply';
@@ -820,8 +822,16 @@ async function runContact() {
 }
 
 $('#mCancel').onclick = () => { modal.classList.remove('show'); pendingBatch = null; };
-$('#mDry').onclick = () => (modalMode === 'batch' ? runBatch(false) : runApply(false));
-$('#mSubmit').onclick = () => (modalMode === 'batch' ? runBatch(true) : runApply(true));
+$('#mDry').onclick = () => {
+  if (modalMode === 'batch') return runBatch(false);
+  if (modalMode === 'greet') return;
+  return runApply(false);
+};
+$('#mSubmit').onclick = () => {
+  if (modalMode === 'batch') return runBatch(true);
+  if (modalMode === 'greet') return runGreet();
+  return runApply(true);
+};
 $('#mContact').onclick = () => runContact();
 modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('show'); });
 
@@ -1007,6 +1017,7 @@ async function openBatchModal() {
     'These answers are used for every job in the batch, one after another.<br />Dry run walks each funnel and stops on the review page; Submit sends them all.';
   $('#mDry').style.display = '';
   $('#mSubmit').style.display = '';
+  $('#mSubmit').textContent = 'Submit';
   $('#mContact').style.display = 'none';
   modal.classList.add('show');
 
@@ -1085,6 +1096,104 @@ async function runBatch(submit) {
 $('#applyAll').onclick = openBatchModal;
 
 refreshApplyAll();
+
+// ---------------------------------------------------------------- greet all (Boss)
+
+async function refreshGreetAll() {
+  const btn = $('#greetAll');
+  try {
+    const s = await fetch('/api/contact-all/status').then((x) => x.json());
+    if (s.running) {
+      btn.disabled = true;
+      btn.textContent = `Greeting ${s.done}/${s.total}...`;
+      return;
+    }
+    btn.disabled = false;
+    const left = Math.max(0, Math.min(s.remaining || 0, (s.cap || 15) - (s.today || 0)));
+    btn.textContent = left > 0 ? `Greet All (${left} left)` : 'Greet All';
+    btn.title = `today ${s.today || 0}/${s.cap || 15}`;
+  } catch {
+    btn.disabled = false;
+  }
+}
+
+function openGreetModal() {
+  const todo = (state.jobs || []).filter(
+    (j) => (j.postings || []).some((p) => p.source === 'boss') && !(j.application && LOCKED.has(j.application.status))
+  );
+  if (!todo.length) {
+    $('#summary').textContent = 'Nothing to greet: no Boss jobs without an existing chat.';
+    return;
+  }
+  modalMode = 'greet';
+  pendingBatch = todo.slice(0, 10);
+  $('#mTitle').textContent = `Greet · ${pendingBatch.length} job${pendingBatch.length === 1 ? '' : 's'}`;
+  const names = pendingBatch.slice(0, 4).map((j) => `「${j.title}」`).join('、');
+  $('#mSub').textContent = names + (pendingBatch.length > 4 ? ` … 等 ${pendingBatch.length} 个` : '');
+  $('#mAnswers').innerHTML =
+    `<b>Queue</b><span>${pendingBatch.map((j) => esc(j.title)).slice(0, 5).join(' · ')}</span>` +
+    '<b>Greeting</b><span>Boss 固定模板（不可编辑，点了就发）</span>';
+  $('#mHint').innerHTML =
+    'Boss 没有投递，只有打招呼：点「立即沟通」后平台会立刻把固定模板发给 HR，无法撤回。<br />有每日上限，超了会自动停。';
+  $('#mDry').style.display = 'none';
+  $('#mSubmit').style.display = '';
+  $('#mSubmit').textContent = 'Send greetings';
+  $('#mContact').style.display = 'none';
+  modal.classList.add('show');
+}
+
+async function runGreet() {
+  const todo = pendingBatch || [];
+  if (!todo.length) return;
+  modal.classList.remove('show');
+  const btn = $('#greetAll');
+  btn.disabled = true;
+  btn.textContent = 'Greeting...';
+  $('#summary').textContent = 'Sending greetings...';
+
+  const poll = setInterval(async () => {
+    try {
+      const s = await fetch('/api/contact-all/status').then((x) => x.json());
+      if (!s.running) return;
+      $('#summary').innerHTML =
+        `<b>${s.done}/${s.total}</b> greeting` + (s.current ? ` &middot; 「${esc(s.current.title)}」` : '');
+    } catch {
+      /* keep the last line */
+    }
+  }, 2000);
+
+  try {
+    const r = await fetch('/api/contact-all', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ limit: 10 }),
+    }).then((x) => x.json());
+    if (r.error) throw new Error(r.error);
+
+    const parts = [
+      `${r.attempted || 0}/${r.requested || 0} attempted`,
+      r.greeted ? `<b>${r.greeted}</b> greeted` : '',
+      r.failed ? `<span class="errline">${r.failed} failed</span>` : '',
+      r.today !== undefined ? `today ${r.today}/${r.cap}` : '',
+      r.stopped ? `<span class="errline">stopped: ${esc(r.stopped)}</span>` : '',
+    ].filter(Boolean);
+    $('#summary').innerHTML =
+      `Greet batch done &middot; ${parts.join(' &middot; ')}` +
+      (r.remaining > 0 ? ` &middot; <b>${r.remaining} left</b>` : ' &middot; nothing left');
+
+    await loadSaved();
+    loadChat();
+  } catch (e) {
+    $('#summary').innerHTML = '<span class="errline">Greet batch failed: ' + esc(e.message) + '</span>';
+  } finally {
+    clearInterval(poll);
+    pendingBatch = null;
+    refreshGreetAll();
+  }
+}
+
+$('#greetAll').onclick = openGreetModal;
+refreshGreetAll();
 
 loadChat();
 setInterval(loadChat, 5000);

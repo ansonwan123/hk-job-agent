@@ -112,6 +112,32 @@ function remainingJobs() {
 /** Progress of the batch currently running (or the last one). */
 let batch = { running: false, submit: false, total: 0, done: 0, current: null, results: [] };
 
+/** Boss has no applications - it has greetings. Separate queue, separate cap. */
+let contactBatch = { running: false, total: 0, done: 0, current: null, results: [] };
+
+/** Boss clusters worth greeting: no 'contacted' in the ledger, never tried first. */
+function greetCandidates() {
+  const out = [];
+  for (const c of store.listClusters({ limit: 500 })) {
+    const p = (c.postings || []).find((x) => x.source === 'boss');
+    if (!p) continue;
+    const st = c.application && c.application.status;
+    if (st && ['contacted', 'submitted', 'already-applied', 'external'].includes(st)) continue;
+    out.push({
+      fingerprint: c.fingerprint,
+      title: c.title,
+      jobId: p.source_id ?? p.sourceId,
+      url: p.url,
+      at: (c.application && c.application.at) || '',
+      tried: Boolean(c.application),
+    });
+  }
+  out.sort((a, b) => a.at.localeCompare(b.at));
+  return out;
+}
+
+const greetRemaining = () => greetCandidates().filter((c) => !c.tried).length;
+
 /** Live snapshot handed to the assistant so it never has to guess numbers. */
 function chatContext() {
   const s = store.stats();
@@ -1084,6 +1110,110 @@ const server = http.createServer(async (req, res) => {
       } finally {
         applying = false;
       }
+    }
+
+    if (url.pathname === '/api/contact-all/status' && req.method === 'GET') {
+      return json(res, 200, { ...contactBatch, remaining: greetRemaining(), today: store.contactsToday(), cap: Number(APP_CONFIG.boss?.dailyCap || 15) });
+    }
+
+    if (url.pathname === '/api/contact-all' && req.method === 'POST') {
+      if (contacting) return json(res, 429, { error: 'another greet is running' });
+      const b = await body(req);
+      const limit = Math.max(1, Math.min(Number(b.limit) || 10, 20));
+      const cap = Number(APP_CONFIG.boss?.dailyCap || 15);
+      let sentToday = store.contactsToday();
+      if (sentToday >= cap) {
+        return json(res, 429, { error: `daily cap reached (${sentToday}/${cap})`, today: sentToday, cap, remaining: greetRemaining() });
+      }
+
+      const queue = greetCandidates();
+      const todo = queue.slice(0, Math.min(limit, cap - sentToday));
+      if (!todo.length) return json(res, 200, { requested: 0, attempted: 0, greeted: 0, failed: 0, remaining: 0, stopped: 'nothing-to-greet', results: [] });
+
+      contacting = true;
+      const results = [];
+      let stopped = null;
+      contactBatch = { running: true, total: todo.length, done: 0, current: null, results: [] };
+      try {
+        await cdp.ensureBrowser({ profileDir: browserProfileDir() });
+        for (const t of todo) {
+          contactBatch.current = { fingerprint: t.fingerprint, title: t.title };
+          try {
+            const r = await contactJob({ cdp, jobId: t.jobId, jobUrl: t.url });
+            store.recordApplication({
+              fingerprint: t.fingerprint,
+              source: 'boss',
+              jobId: t.jobId,
+              mode: 'contact',
+              status: r.state,
+              path: r.path,
+              steps: ['open:job_detail', 'click:.btn-startchat'],
+              answers: { greeting: 'auto: Boss fixed template' },
+              screenshot: r.screenshot,
+              error: r.error || null,
+            });
+            results.push({ fingerprint: t.fingerprint, title: t.title, state: r.state, error: r.error || null });
+            contactBatch.done = results.length;
+            contactBatch.results = results.map((x) => ({ title: x.title, state: x.state }));
+            sentToday = store.contactsToday();
+            if (['login-required', 'challenge'].includes(r.state)) {
+              stopped = r.state;
+              break;
+            }
+            if (sentToday >= cap) {
+              stopped = 'daily-cap';
+              break;
+            }
+          } catch (err) {
+            store.recordApplication({
+              fingerprint: t.fingerprint,
+              source: 'boss',
+              jobId: t.jobId,
+              mode: 'contact',
+              status: 'error',
+              error: String(err.message || err),
+            });
+            results.push({ fingerprint: t.fingerprint, title: t.title, state: 'error', error: String(err.message || err) });
+            contactBatch.done = results.length;
+          }
+        }
+      } finally {
+        contacting = false;
+        contactBatch.running = false;
+        contactBatch.current = null;
+        contactBatch.finishedAt = Date.now();
+      }
+
+      const greeted = results.filter((r) => r.state === 'contacted').length;
+      const failed = results.filter((r) => r.state === 'error').length;
+      const remaining = greetRemaining();
+
+      if (stopped === 'daily-cap') {
+        notifyOnce(`Boss 今天的打招呼次数用完了（${sentToday}/${cap}）。明天再来，或者去 Boss 设置里调整上限。`, 'notice');
+      } else if (stopped) {
+        notifyOnce(`Boss 批量打招呼停在第 ${results.length} 个：${stopped === 'challenge' ? '需要过验证' : '需要登录'}。处理后点 Greet All 继续（还剩 ${remaining} 个）。`, 'notice');
+      } else {
+        chatStore.append(
+          'ai',
+          [
+            `Boss 批量打招呼完成：这一批 ${results.length}/${todo.length} 个，${greeted} 个已发出${failed ? `，${failed} 个失败` : ''}。今天已用 ${sentToday}/${cap}。`,
+            remaining ? `还剩 ${remaining} 个，点 Greet All 继续。` : 'Boss 的岗位都打过招呼了。',
+          ].join('\n'),
+          'run'
+        );
+      }
+
+      return json(res, 200, {
+        requested: todo.length,
+        attempted: results.length,
+        greeted,
+        failed,
+        remaining,
+        stopped,
+        today: sentToday,
+        cap,
+        results,
+      });
     }
 
     if (url.pathname === '/api/contact' && req.method === 'POST') {

@@ -175,7 +175,19 @@ export default {
         }
         if (collected.length) return collected.slice(0, limit);
 
-        // 接口不通时的退路：读当前这一页的 DOM
+        // 接口不通时的退路：Boss 是无限滚动，往下拉才会加载更多卡片
+        await session.evaluate(`(async () => {
+          const box = document.querySelector('.job-list-box, .job-list-container, .search-job-result');
+          const el = box || document.scrollingElement;
+          for (let i = 0; i < 10; i++) {
+            el.scrollTop = el.scrollHeight;
+            window.scrollTo(0, document.body.scrollHeight);
+            await new Promise((r) => setTimeout(r, 900));
+            if (document.querySelectorAll('.job-card-box').length >= ${Math.min(limit, 60)}) break;
+          }
+          return document.querySelectorAll('.job-card-box').length;
+        })()`);
+
         const rows = await session.evaluate(EXTRACT);
         return rows
           .filter((r) => r.id && terms.some((t) => matches(t, r.title, r.company, r.area, r.tags)))
