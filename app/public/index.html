@@ -1040,6 +1040,22 @@ document.querySelectorAll('.tab').forEach((btn) => {
 
 // ---------------------------------------------------------------- apply all
 
+async function refreshApplyAll() {
+  const btn = $('#applyAll');
+  try {
+    const s = await fetch('/api/apply-all/status').then((x) => x.json());
+    if (s.running) {
+      btn.disabled = true;
+      btn.textContent = `Applying ${s.done}/${s.total}...`;
+      return;
+    }
+    btn.disabled = false;
+    btn.textContent = s.remaining > 0 ? `Apply All (${s.remaining} left)` : 'Apply All';
+  } catch {
+    btn.disabled = false;
+  }
+}
+
 $('#applyAll').onclick = async () => {
   const todo = (state.jobs || []).filter(
     (j) => (j.postings || []).some((p) => p.source === 'jobsdb') && !(j.application && LOCKED.has(j.application.status))
@@ -1048,12 +1064,26 @@ $('#applyAll').onclick = async () => {
     $('#summary').textContent = 'Nothing to apply to: no JobsDB jobs without an existing application.';
     return;
   }
-  if (!confirm(`Batch apply to ${todo.length} JobsDB job(s)?\nAt most 10 per run.`)) return;
+  if (!confirm(`Batch apply to ${todo.length} JobsDB job(s)?\nAt most 10 per run; press Apply All again for the next batch.`)) return;
   const submit = confirm('Submit for real?\n\nOK = send the applications\nCancel = dry run only (stops at the review page)');
   const btn = $('#applyAll');
   btn.disabled = true;
   btn.textContent = submit ? 'Submitting...' : 'Dry running...';
   $('#summary').textContent = submit ? 'Batch submitting...' : 'Batch dry run...';
+
+  // live progress: which job, how many done
+  const poll = setInterval(async () => {
+    try {
+      const s = await fetch('/api/apply-all/status').then((x) => x.json());
+      if (!s.running) return;
+      $('#summary').innerHTML =
+        `<b>${s.done}/${s.total}</b> ${s.submit ? 'submitting' : 'dry running'}` +
+        (s.current ? ` &middot; 「${esc(s.current.title)}」` : '');
+    } catch {
+      /* keep the last line */
+    }
+  }, 2000);
+
   try {
     const r = await fetch('/api/apply-all', {
       method: 'POST',
@@ -1061,19 +1091,30 @@ $('#applyAll').onclick = async () => {
       body: JSON.stringify({ submit, limit: 10 }),
     }).then((x) => x.json());
     if (r.error) throw new Error(r.error);
-    const done = (r.results || []).filter((x) => x.state === 'submitted' || x.state === 'review').length;
-    $('#summary').innerHTML = `Batch: ${r.attempted || 0} attempted &middot; ${done} ok &middot; ${
-      r.stopped ? '<span class="errline">stopped: ' + esc(r.stopped) + '</span>' : 'finished'
-    }`;
+
+    const parts = [
+      `${r.attempted || 0}/${r.requested || 0} attempted`,
+      r.applied ? `<b>${r.applied}</b> applied` : '',
+      r.reviewed ? `${r.reviewed} at review` : '',
+      r.external ? `${r.external} external skipped` : '',
+      r.failed ? `<span class="errline">${r.failed} failed</span>` : '',
+      r.stopped ? `<span class="errline">stopped: ${esc(r.stopped)}</span>` : '',
+    ].filter(Boolean);
+    $('#summary').innerHTML =
+      `Batch done &middot; ${parts.join(' &middot; ')}` +
+      (r.remaining > 0 ? ` &middot; <b>${r.remaining} left</b> — press Apply All again` : ' &middot; nothing left');
+
     await loadSaved();
     loadChat();
   } catch (e) {
     $('#summary').innerHTML = '<span class="errline">Batch failed: ' + esc(e.message) + '</span>';
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Apply All';
+    clearInterval(poll);
+    refreshApplyAll();
   }
 };
+
+refreshApplyAll();
 
 loadChat();
 setInterval(loadChat, 5000);

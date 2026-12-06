@@ -83,6 +83,35 @@ function reportAgentRun(out, kept) {
   }
 }
 
+/** JobsDB clusters that are still worth attempting (external ones are skipped). */
+function applyCandidates() {
+  const out = [];
+  for (const c of store.listClusters({ limit: 500 })) {
+    const p = (c.postings || []).find((x) => x.source === 'jobsdb');
+    if (!p) continue;
+    const st = c.application && c.application.status;
+    if (st && ['submitted', 'already-applied', 'contacted', 'external'].includes(st)) continue;
+    out.push({
+      fingerprint: c.fingerprint,
+      title: c.title,
+      jobId: p.source_id ?? p.sourceId,
+      at: (c.application && c.application.at) || '',
+      tried: Boolean(c.application),
+    });
+  }
+  // never-attempted first, oldest attempt last, so a second batch moves forward
+  out.sort((a, b) => a.at.localeCompare(b.at));
+  return out;
+}
+
+/** How many jobs have never been attempted. */
+function remainingJobs() {
+  return applyCandidates().filter((c) => !c.tried).length;
+}
+
+/** Progress of the batch currently running (or the last one). */
+let batch = { running: false, submit: false, total: 0, done: 0, current: null, results: [] };
+
 /** Live snapshot handed to the assistant so it never has to guess numbers. */
 function chatContext() {
   const s = store.stats();
@@ -872,30 +901,29 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { message: chatStore.append('ai', text, b.kind || 'notice') });
     }
 
+    if (url.pathname === '/api/apply-all/status' && req.method === 'GET') {
+      return json(res, 200, { ...batch, remaining: remainingJobs() });
+    }
+
     if (url.pathname === '/api/apply-all' && req.method === 'POST') {
       if (applying) return json(res, 429, { error: 'another application is running' });
       const b = await body(req);
       const submit = b.submit === true;
       const limit = Math.max(1, Math.min(Number(b.limit) || 10, 25));
 
-      const todo = [];
-      for (const c of store.listClusters({ limit: 500 })) {
-        const p = (c.postings || []).find((x) => x.source === 'jobsdb');
-        if (!p) continue;
-        const st = c.application && c.application.status;
-        if (st && ['submitted', 'already-applied', 'contacted', 'external'].includes(st)) continue;
-        todo.push({ fingerprint: c.fingerprint, title: c.title, jobId: p.source_id ?? p.sourceId });
-        if (todo.length >= limit) break;
-      }
-      if (!todo.length) return json(res, 200, { submit, requested: 0, results: [], stopped: 'nothing-to-apply' });
+      const queue = applyCandidates();
+      const todo = queue.slice(0, limit);
+      if (!todo.length) return json(res, 200, { submit, requested: 0, results: [], stopped: 'nothing-to-apply', remaining: 0 });
       if (!flowAvailable()) return json(res, 500, { error: 'apply-flow.js missing', results: [] });
 
       applying = true;
       const results = [];
       let stopped = null;
+      batch = { running: true, submit, total: todo.length, done: 0, current: null, startedAt: Date.now(), results: [] };
       try {
         await cdp.ensureBrowser({ profileDir: browserProfileDir() });
         for (const t of todo) {
+          batch.current = { fingerprint: t.fingerprint, title: t.title };
           try {
             const r = await applyToJob({ cdp, jobId: t.jobId, submit });
             store.recordApplication({
@@ -911,6 +939,8 @@ const server = http.createServer(async (req, res) => {
               error: r.error || (r.diagnose ? JSON.stringify(r.diagnose) : null),
             });
             results.push({ fingerprint: t.fingerprint, title: t.title, state: r.state, path: r.path, error: r.error || null });
+            batch.done = results.length;
+            batch.results = results.map((x) => ({ title: x.title, state: x.state }));
             if (['login-required', 'challenge'].includes(r.state)) {
               stopped = r.state;
               break;
@@ -925,20 +955,47 @@ const server = http.createServer(async (req, res) => {
               error: String(err.message || err),
             });
             results.push({ fingerprint: t.fingerprint, title: t.title, state: 'error', error: String(err.message || err) });
+            batch.done = results.length;
+            batch.results = results.map((x) => ({ title: x.title, state: x.state }));
           }
         }
       } finally {
         applying = false;
+        batch.running = false;
+        batch.current = null;
+        batch.finishedAt = Date.now();
       }
+
+      const remaining = remainingJobs();
+      const applied = results.filter((r) => r.state === 'submitted').length;
+      const reviewed = results.filter((r) => r.state === 'review').length;
+      const externals = results.filter((r) => r.state === 'external');
+      const failed = results.filter((r) => r.state === 'error');
 
       if (stopped) {
         notifyOnce(
-          `批量投递停在第 ${results.length} 个：${stopped === 'challenge' ? 'JobsDB 出了 Cloudflare 验证' : 'JobsDB 需要登录'}。你去浏览器窗口处理一下，回来告诉我，我继续剩下的。`
+          `批量投递停在第 ${results.length} 个：${stopped === 'challenge' ? 'JobsDB 出了 Cloudflare 验证' : 'JobsDB 需要登录'}。你去浏览器窗口处理一下，回来点 Apply All 继续（还剩 ${remaining} 个）。`
+        );
+      } else {
+        const counts = [
+          applied ? `${applied} 个已提交` : '',
+          reviewed ? `${reviewed} 个到 review` : '',
+          externals.length ? `${externals.length} 个外部站点跳过` : '',
+          failed.length ? `${failed.length} 个失败` : '',
+        ]
+          .filter(Boolean)
+          .join('，');
+        chatStore.append(
+          'ai',
+          [
+            `批量投递完成：这一批 ${results.length}/${todo.length} 个，${counts || '没有成功的'}。`,
+            remaining ? `还剩 ${remaining} 个，点 Apply All 继续下一批（每次最多 10 个）。` : 'JobsDB 的岗位已经全部处理完了。',
+          ].join('\n'),
+          'run'
         );
       }
 
       // Rule: an external posting is skipped, never retried, and reported.
-      const externals = results.filter((r) => r.state === 'external');
       if (externals.length) {
         const titles = externals.slice(0, 5).map((r) => `「${r.title}」`).join('、');
         notifyOnce(
@@ -949,7 +1006,11 @@ const server = http.createServer(async (req, res) => {
         submit,
         requested: todo.length,
         attempted: results.length,
-        applied: results.filter((r) => r.state === 'submitted').length,
+        applied,
+        reviewed,
+        external: externals.length,
+        failed: failed.length,
+        remaining,
         stopped,
         results,
       });
