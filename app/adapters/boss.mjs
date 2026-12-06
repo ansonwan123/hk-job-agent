@@ -88,12 +88,13 @@ export default {
   kind: 'browser',
   note: '需要已登录的 Chrome（手机号+实名）；登录/验证时最多等你 2 分钟，不用重新搜索',
 
-  async search(q, { cdp, limit = 40, onWait, waitMs = 110000 } = {}) {
+  async search(q, { cdp, limit = 40, onWait, waitMs = 110000, settings = {} } = {}) {
     const city = CONFIG.boss?.city || '101280600';
     const terms = expand(q);
     // 有中文别名时用中文查——Boss 的检索引擎是中文优先的
     const query = terms.length > 1 ? terms[1] : q;
-    const url = `https://www.zhipin.com/web/geek/jobs?query=${encodeURIComponent(query || '')}&city=${city}`;
+    const baseUrl = `https://www.zhipin.com/web/geek/jobs?query=${encodeURIComponent(query || '')}&city=${city}`;
+    const maxPages = Math.max(1, Math.min(5, Number(settings.filters?.maxPages || 1)));
 
     return cdp.withTab(
       async (session) => {
@@ -105,12 +106,13 @@ export default {
           return null;
         };
 
-        let hit = await cdp.navigate(session, url, ready, { timeoutMs: 18000 });
+        // 先真打开一次页面：拿 cookie、并让登录/验证能被发现
+        let hit = await cdp.navigate(session, baseUrl, ready, { timeoutMs: 18000 });
 
         if (hit && (hit.login || hit.challenge)) {
           const reason = hit.login ? 'login-required' : 'challenge';
           await cdp.focusTab('boss').catch(() => {});
-          onWait?.({ reason, url });
+          onWait?.({ reason, url: baseUrl });
           hit = await cdp.waitFor(
             session,
             async (s) => {
@@ -121,13 +123,61 @@ export default {
             { timeoutMs: waitMs, pollMs: 1500 }
           );
           onWait?.(null);
-          if (!hit) return { jobs: [], needsHuman: { reason, url } };
+          if (!hit) return { jobs: [], needsHuman: { reason, url: baseUrl } };
         }
 
-        if (!hit) return { jobs: [], needsHuman: { reason: 'no-cards-timeout', url } };
+        if (!hit) return { jobs: [], needsHuman: { reason: 'no-cards-timeout', url: baseUrl } };
 
+        // 分页走站点自己的 JSON 接口：DOM 只给一页 15 条，接口 30 条/页且认 page=N
+        const apiFor = (page) =>
+          `(async () => {
+            const r = await fetch('/wapi/zpgeek/search/joblist.json?scene=1&query=${encodeURIComponent(
+              query || ''
+            )}&city=${city}&page=${page}&pageSize=30', { credentials: 'include' });
+            const j = await r.json();
+            return JSON.stringify({ code: j.code, list: (j.zpData && j.zpData.jobList) || [] });
+          })()`;
+
+        const collected = [];
+        const seen = new Set();
+        // let the SPA finish its own bootstrap before calling its API
+        await new Promise((r) => setTimeout(r, 700));
+        for (let page = 1; page <= maxPages; page++) {
+          let parsed = null;
+          for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
+            try {
+              parsed = JSON.parse(await session.evaluate(apiFor(page)));
+            } catch {
+              await new Promise((r) => setTimeout(r, 900));
+            }
+          }
+          if (!parsed || parsed.code !== 0 || !parsed.list.length) break;
+
+          for (const it of parsed.list) {
+            if (!it.encryptJobId || seen.has(it.encryptJobId)) continue;
+            seen.add(it.encryptJobId);
+            const skills = (it.skills || []).join(' ');
+            if (!terms.some((t) => matches(t, it.jobName, it.brandName, it.areaDistrict, skills))) continue;
+            collected.push({
+              sourceId: it.encryptJobId,
+              title: it.jobName || '',
+              company: it.brandName || it.companyName || '',
+              location: [it.cityName, it.areaDistrict, it.businessDistrict].filter(Boolean).join('·'),
+              salary: it.salaryDesc || '',
+              url: `https://www.zhipin.com/job_detail/${it.encryptJobId}.html`,
+              posted: '',
+              description: [...(it.jobLabels || []), skills].filter(Boolean).join(' '),
+              requisitionId: null,
+            });
+          }
+          if (collected.length >= limit) break;
+          if (page < maxPages) await new Promise((r) => setTimeout(r, 400)); // 别把接口打限流
+        }
+        if (collected.length) return collected.slice(0, limit);
+
+        // 接口不通时的退路：读当前这一页的 DOM
         const rows = await session.evaluate(EXTRACT);
-        const jobs = rows
+        return rows
           .filter((r) => r.id && terms.some((t) => matches(t, r.title, r.company, r.area, r.tags)))
           .slice(0, limit)
           .map((r) => ({
@@ -141,10 +191,9 @@ export default {
             description: r.tags,
             requisitionId: null,
           }));
-        return jobs;
       },
       // 直接在目标地址上开标签页，别再开 about:blank 再导航——那一步会 race
-      url,
+      baseUrl,
       'boss',
       'zhipin.com'
     );

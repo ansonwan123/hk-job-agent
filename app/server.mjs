@@ -845,7 +845,18 @@ const server = http.createServer(async (req, res) => {
           sources,
           waitMs: Number(b.waitMs ?? 45000),
           signal: ac.signal,
-          settings: mergedSettings(),
+          // the form's Pages / experience / salary must reach the agent too
+          settings: (() => {
+            const base = mergedSettings();
+            const over = {};
+            if (b.maxPages) over.maxPages = Number(b.maxPages);
+            if (b.maxRequiredExperienceYears !== undefined && b.maxRequiredExperienceYears !== '') {
+              over.maxRequiredExperienceYears = Number(b.maxRequiredExperienceYears);
+            }
+            if (b.minSalaryHkd !== undefined && b.minSalaryHkd !== '') over.minSalaryHkd = Number(b.minSalaryHkd);
+            if (b.maxSalaryHkd !== undefined && b.maxSalaryHkd !== '') over.maxSalaryHkd = Number(b.maxSalaryHkd);
+            return { ...base, filters: { ...base.filters, ...over } };
+          })(),
           onWait: (info) => {
             if (!info || !info.reason) return;
             const label = ADAPTERS.find((a) => a.id === info.source)?.label || info.source || '站点';

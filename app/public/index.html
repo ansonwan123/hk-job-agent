@@ -575,7 +575,15 @@ async function runAI() {
     const r = await fetch('/api/agent', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ goal, sources: [...state.picked] }),
+      body: JSON.stringify({
+        goal,
+        sources: [...state.picked],
+        maxPages: Number($('#quickPages').value || 1),
+        maxRequiredExperienceYears: $('#quickMaxExp').value,
+        minSalaryHkd: $('#quickMinSal').value,
+        maxSalaryHkd: $('#quickMaxSal').value,
+        applyFilters: $('#quickApplyFilters').checked,
+      }),
     }).then((x) => x.json());
     if (!r.ok) throw new Error(r.error || 'AI Search failed');
     state.jobs = r.jobs || [];
