@@ -785,8 +785,11 @@ const ANSWER_LABELS = {
 
 const modal = $('#modal');
 let pendingFingerprint = null;
+let modalMode = 'single'; // 'single' | 'batch'
+let pendingBatch = null;
 
 async function openApply(fp) {
+  modalMode = 'single';
   pendingFingerprint = fp;
   $('#mDry').style.display = '';
   $('#mSubmit').style.display = '';
@@ -889,9 +892,9 @@ async function runContact() {
   }
 }
 
-$('#mCancel').onclick = () => modal.classList.remove('show');
-$('#mDry').onclick = () => runApply(false);
-$('#mSubmit').onclick = () => runApply(true);
+$('#mCancel').onclick = () => { modal.classList.remove('show'); pendingBatch = null; };
+$('#mDry').onclick = () => (modalMode === 'batch' ? runBatch(false) : runApply(false));
+$('#mSubmit').onclick = () => (modalMode === 'batch' ? runBatch(true) : runApply(true));
 $('#mContact').onclick = () => runContact();
 modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('show'); });
 
@@ -1056,7 +1059,9 @@ async function refreshApplyAll() {
   }
 }
 
-$('#applyAll').onclick = async () => {
+/** Batch opens the same confirmation card a single apply uses, filled with the
+ *  answer sheet and the queue, so nothing is submitted invisibly. */
+async function openBatchModal() {
   const todo = (state.jobs || []).filter(
     (j) => (j.postings || []).some((p) => p.source === 'jobsdb') && !(j.application && LOCKED.has(j.application.status))
   );
@@ -1064,8 +1069,43 @@ $('#applyAll').onclick = async () => {
     $('#summary').textContent = 'Nothing to apply to: no JobsDB jobs without an existing application.';
     return;
   }
-  if (!confirm(`Batch apply to ${todo.length} JobsDB job(s)?\nAt most 10 per run; press Apply All again for the next batch.`)) return;
-  const submit = confirm('Submit for real?\n\nOK = send the applications\nCancel = dry run only (stops at the review page)');
+
+  modalMode = 'batch';
+  pendingBatch = todo.slice(0, 10);
+  $('#mTitle').textContent = `Batch apply · ${pendingBatch.length} job${pendingBatch.length === 1 ? '' : 's'}`;
+  const names = pendingBatch.slice(0, 4).map((j) => `「${j.title}」`).join('、');
+  $('#mSub').textContent = names + (pendingBatch.length > 4 ? ` … 等 ${pendingBatch.length} 个` : '');
+  $('#mAnswers').innerHTML = 'Loading answer sheet...';
+  $('#mHint').innerHTML =
+    'These answers are used for every job in the batch, one after another.<br />Dry run walks each funnel and stops on the review page; Submit sends them all.';
+  $('#mDry').style.display = '';
+  $('#mSubmit').style.display = '';
+  $('#mContact').style.display = 'none';
+  modal.classList.add('show');
+
+  try {
+    const r = await fetch('/api/answers').then((x) => x.json());
+    if (r.error) throw new Error(r.error);
+    const show = (v) => {
+      if (Array.isArray(v)) return v.join(', ');
+      if (v && typeof v === 'object') return String(v.value ?? v.label ?? v.text ?? JSON.stringify(v));
+      return String(v);
+    };
+    $('#mAnswers').innerHTML =
+      `<b>Queue</b><span>${pendingBatch.map((j) => esc(j.title)).slice(0, 5).join(' · ')}</span>` +
+      Object.entries(r.answers)
+        .map(([k, v]) => `<b>${esc(ANSWER_LABELS[k] || k)}</b><span>${esc(show(v))}</span>`)
+        .join('');
+  } catch (e) {
+    $('#mAnswers').innerHTML = `<b>Answer sheet</b><span>${esc(e.message)}</span>`;
+  }
+}
+
+async function runBatch(submit) {
+  const todo = pendingBatch || [];
+  if (!todo.length) return;
+  modal.classList.remove('show');
+
   const btn = $('#applyAll');
   btn.disabled = true;
   btn.textContent = submit ? 'Submitting...' : 'Dry running...';
@@ -1110,9 +1150,12 @@ $('#applyAll').onclick = async () => {
     $('#summary').innerHTML = '<span class="errline">Batch failed: ' + esc(e.message) + '</span>';
   } finally {
     clearInterval(poll);
+    pendingBatch = null;
     refreshApplyAll();
   }
-};
+}
+
+$('#applyAll').onclick = openBatchModal;
 
 refreshApplyAll();
 
