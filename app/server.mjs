@@ -855,7 +855,7 @@ const server = http.createServer(async (req, res) => {
             }
             if (b.minSalaryHkd !== undefined && b.minSalaryHkd !== '') over.minSalaryHkd = Number(b.minSalaryHkd);
             if (b.maxSalaryHkd !== undefined && b.maxSalaryHkd !== '') over.maxSalaryHkd = Number(b.maxSalaryHkd);
-            return { ...base, filters: { ...base.filters, ...over } };
+            return { ...base, applyFilters: b.applyFilters !== false, filters: { ...base.filters, ...over } };
           })(),
           onWait: (info) => {
             if (!info || !info.reason) return;

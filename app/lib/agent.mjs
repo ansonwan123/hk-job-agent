@@ -4,6 +4,7 @@
  */
 import { chat, llmAvailable } from './llm.mjs';
 import { makeJob } from './normalize.mjs';
+import { evaluateJob } from './filter.mjs';
 import * as store from './store.mjs';
 import { listSkills, readSkill } from './skills.mjs';
 
@@ -189,17 +190,41 @@ export async function runAgent(goal, { adapters, cdp, limit = 12, sources = null
             aborted,
           ]);
           const list = Array.isArray(out) ? out : out.jobs || [];
-          const jobs = list.map((j) => makeJob(adapter, j));
-          store.upsert(jobs);
+          const all = list.map((j) => makeJob(adapter, j));
+          store.upsert(all);
+
+          // The same screening the keyword search applies, so the form's salary /
+          // experience / age rules mean the same thing on both paths.
+          let jobs = all;
+          let filteredOut = 0;
+          if (settings.applyFilters !== false) {
+            jobs = [];
+            for (const j of all) {
+              const verdict = evaluateJob(j, settings);
+              if (verdict.pass) jobs.push(j);
+              else filteredOut++;
+            }
+          }
+
           for (const j of jobs) byId.set(`${j.source}:${j.sourceId}`, j);
           payload = {
             source: args.source,
             query: args.query,
             count: jobs.length,
+            scraped: all.length,
+            filteredOut,
             needsHuman: out && out.needsHuman ? out.needsHuman.reason : undefined,
             jobs: jobs.slice(0, limit).map(compact),
           };
-          steps.push({ tool: name, source: args.source, query: args.query, count: jobs.length, needsHuman: payload.needsHuman });
+          steps.push({
+            tool: name,
+            source: args.source,
+            query: args.query,
+            count: jobs.length,
+            scraped: all.length,
+            filteredOut,
+            needsHuman: payload.needsHuman,
+          });
         } else if (name === 'read_skill') {
           const sk = readSkill(args.name);
           if (!sk) {

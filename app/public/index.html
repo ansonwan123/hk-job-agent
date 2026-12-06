@@ -140,12 +140,6 @@
 
   <!-- TAB 1: SEARCH -->
   <div class="pane active" id="pane-search">
-    <div class="searchbox">
-      <input id="q" placeholder="Enter keywords: machine learning / AI engineer / LLM" autocomplete="off" />
-      <button id="stopSearch" class="mini" style="display:none;border-color:#7a2e2e;color:#ff9a9a">Stop</button>
-      <button class="primary" id="go">Search</button>
-    </div>
-
     <div class="toolbar" style="margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:8px 12px">
       <label style="display:inline-flex;align-items:center;gap:5px">
         Pages:
@@ -486,77 +480,6 @@ function renderList() {
   }).join('');
 }
 
-async function search() {
-  const q = $('#q').value.trim();
-  if (!q) {
-    $('#summary').innerHTML = '<span class="errline">Please enter search keywords before running a search.</span>';
-    $('#q').focus();
-    return;
-  }
-  if (state.picked.size === 0) {
-    $('#summary').innerHTML = '<span class="errline">Please select at least one source.</span>';
-    return;
-  }
-  if (state.loading) return;
-  state.loading = true;
-  state.searchAbort = new AbortController();
-  $('#go').disabled = true;
-  $('#go').textContent = 'Searching...';
-  $('#stopSearch').style.display = '';
-  $('#stopSearch').disabled = false;
-  $('#stopSearch').textContent = 'Stop';
-  $('#summary').textContent = 'Starting browser & querying ' + state.picked.size + ' source(s)... (click Stop anytime)';
-  state.sources.forEach((s) => { if (state.picked.has(s.id)) s.status = 'running'; });
-  renderChips();
-
-  try {
-    const res = await fetch('/api/search', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      signal: state.searchAbort.signal,
-      body: JSON.stringify({
-        q,
-        sources: [...state.picked],
-        maxPages: Number($('#quickPages').value || 2),
-        maxRequiredExperienceYears: $('#quickMaxExp').value,
-        minSalaryHkd: $('#quickMinSal').value,
-        maxSalaryHkd: $('#quickMaxSal').value,
-        applyFilters: $('#quickApplyFilters').checked,
-      }),
-    }).then((x) => x.json());
-    if (res.error) throw new Error(res.error);
-    state.sources = res.sources;
-    state.jobs = res.jobs || [];
-    const prefix = res.stopped ? '<span class="errline">Stopped by user</span> &middot; ' : '';
-    const filteredInfo = res.rawFound !== undefined ? `Scraped <b>${res.rawFound}</b> &middot; Kept <b>${res.found}</b> (filtered out <b>${res.filteredOut || 0}</b>)` : `Found <b>${res.found}</b> items`;
-    $('#summary').innerHTML = `${prefix}${filteredInfo} &middot; <b>${res.fresh}</b> new &middot; Merged into <b>${res.clusters}</b> jobs &middot; ${fmtMs(res.ms)}`;
-    const humanSrc = (res.sources || []).find((s) => s.needsHuman);
-    if (humanSrc) {
-      state.waitingSource = humanSrc.id;
-      $('#bannerText').textContent = `${humanSrc.label} requires login or verification (${humanSrc.needsHuman.reason}). Focus browser window to complete it.`;
-      $('#banner').classList.add('show');
-    }
-  } catch (err) {
-    if (err.name === 'AbortError') {
-      $('#summary').innerHTML = '<span class="errline">Search stopped by user. Reloading saved jobs...</span>';
-      await loadSaved();
-    } else {
-      $('#summary').innerHTML = '<span class="errline">Search failed: ' + esc(err.message) + '</span>';
-    }
-  } finally {
-    state.loading = false;
-    state.searchAbort = null;
-    $('#go').disabled = false;
-    $('#go').textContent = 'Search';
-    $('#stopSearch').style.display = 'none';
-    renderChips();
-    renderList();
-    loadChat();
-    loadStats();
-    refreshPreflight();
-  }
-}
-
 async function runAI() {
   const goal = $('#goal').value.trim();
   if (!goal) {
@@ -747,19 +670,15 @@ async function loadSaved() {
   renderList();
 }
 
-$('#go').onclick = search;
-$('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
 $('#ai').onclick = runAI;
 $('#goal').addEventListener('keydown', (e) => { if (e.key === 'Enter') runAI(); });
 async function stopAnyRun() {
-  $('#stopSearch').disabled = true;
-  $('#stopSearch').textContent = 'Stopping...';
   $('#stop').disabled = true;
+  $('#stop').textContent = 'Stopping...';
   await fetch('/api/stop', { method: 'POST' }).catch(() => {});
   if (state.searchAbort) state.searchAbort.abort();
   await loadSaved();
 }
-$('#stopSearch').onclick = stopAnyRun;
 $('#stop').onclick = stopAnyRun;
 $('#saved').onclick = loadSaved;
 $('#filter').addEventListener('input', (e) => { state.filter = e.target.value; renderList(); });
