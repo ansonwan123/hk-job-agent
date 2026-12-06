@@ -1185,6 +1185,9 @@ const server = http.createServer(async (req, res) => {
       }
 
       const greeted = results.filter((r) => r.state === 'contacted').length;
+      const already = results.filter((r) => r.state === 'already-contacted').length;
+      const blocked = results.filter((r) => r.state === 'blocked').length;
+      const unknown = results.filter((r) => r.state === 'unknown').length;
       const failed = results.filter((r) => r.state === 'error').length;
       const remaining = greetRemaining();
 
@@ -1193,12 +1196,25 @@ const server = http.createServer(async (req, res) => {
       } else if (stopped) {
         notifyOnce(`Boss 批量打招呼停在第 ${results.length} 个：${stopped === 'challenge' ? '需要过验证' : '需要登录'}。处理后点 Greet All 继续（还剩 ${remaining} 个）。`, 'notice');
       } else {
+        const breakdown = [
+          greeted ? `${greeted} 个已发出` : '',
+          already ? `${already} 个之前就沟通过` : '',
+          blocked ? `${blocked} 个被 Boss 挡下` : '',
+          unknown ? `${unknown} 个点了但没反应` : '',
+          failed ? `${failed} 个失败` : '',
+        ]
+          .filter(Boolean)
+          .join('，');
+        const firstBlock = results.find((r) => r.state === 'blocked' || r.state === 'unknown');
         chatStore.append(
           'ai',
           [
-            `Boss 批量打招呼完成：这一批 ${results.length}/${todo.length} 个，${greeted} 个已发出${failed ? `，${failed} 个失败` : ''}。今天已用 ${sentToday}/${cap}。`,
+            `Boss 批量打招呼完成：这一批 ${results.length}/${todo.length} 个，${breakdown}。今天已用 ${sentToday}/${cap}。`,
+            firstBlock && firstBlock.error ? `首个未成功的：${firstBlock.error}` : '',
             remaining ? `还剩 ${remaining} 个，点 Greet All 继续。` : 'Boss 的岗位都打过招呼了。',
-          ].join('\n'),
+          ]
+            .filter(Boolean)
+            .join('\n'),
           'run'
         );
       }
@@ -1207,6 +1223,9 @@ const server = http.createServer(async (req, res) => {
         requested: todo.length,
         attempted: results.length,
         greeted,
+        already,
+        blocked,
+        unknown,
         failed,
         remaining,
         stopped,

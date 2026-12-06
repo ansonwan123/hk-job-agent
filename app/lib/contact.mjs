@@ -49,16 +49,22 @@ export async function contactJob({ cdp, jobId, jobUrl }) {
     const res = await session.evaluate(`(() => {
       const el = document.querySelector('.btn-startchat');
       if (!el) return { clicked: false };
+      const text = (el.innerText || '').trim();
+      // 已经有对话时按钮变成「继续沟通」——这时候点不会新建会话，也不算失败
+      if (/继续沟通|已沟通/.test(text)) return { clicked: false, already: true, text };
       el.click();
-      return { clicked: true, text: (el.innerText || '').trim() };
+      return { clicked: true, text };
     })()`);
+    if (res.already) return { state: 'already-contacted', note: res.text };
     return res.clicked ? { state: 'clicked' } : { state: 'error', error: 'click failed' };
   });
 
   if (clicked.state !== 'clicked') return clicked;
 
-  // Wait for the chat tab to show up (new tab, or the same tab navigating).
+  // Wait for the chat to show up: a new tab, the same tab navigating, or an
+  // inline modal that explains why nothing happened (limit, verification, ...).
   const deadline = Date.now() + 20000;
+  let lastModal = null;
   while (Date.now() < deadline) {
     await sleep(900);
     const tabs = (await cdp.probe()).tabs || [];
@@ -77,6 +83,41 @@ export async function contactJob({ cdp, jobId, jobUrl }) {
     if (tabs.some((t) => t.url.includes('/web/user'))) {
       return { state: 'login-required', path: '/web/user' };
     }
+
+    // No chat tab: the conversation may still have started in place. Boss often
+    // skips the chat tab and shows a "完善在线简历" dialog instead, while the
+    // button flips from 立即沟通 to 继续沟通 - which means the greeting went out.
+    const jobTab = tabs.find((t) => t.url.includes('zhipin.com') && !t.url.includes('/web/geek/chat'));
+    if (jobTab) {
+      try {
+        const info = await cdp.evaluateTarget(
+          jobTab.id,
+          `(() => {
+            const el = document.querySelector('.btn-startchat');
+            const t = document.body ? document.body.innerText : '';
+            return {
+              url: location.href,
+              btn: el ? (el.innerText || '').trim() : '',
+              resume: /完善在线简历|上传简历|新增附件简历/.test(t),
+              limit: (t.match(/(今日[^\\n]{0,16}上限|操作[^\\n]{0,8}频繁|请完成验证|安全验证|请先登录)/) || [])[0] || null,
+            };
+          })()`,
+          6000
+        );
+        if (info && info.url && info.url.includes('/web/geek/chat')) {
+          return { state: 'contacted', path: '/web/geek/chat', isNewTab: false };
+        }
+        if (info && /继续沟通|已沟通/.test(info.btn)) {
+          return { state: 'contacted', path: 'in-page chat', needsResume: Boolean(info.resume) };
+        }
+        if (info && info.limit) lastModal = info.limit;
+        // 「完善在线简历」是每个职位页都有的常驻提示，不是失败信号，不能据此判失败
+      } catch {
+        /* the page may be tearing down */
+      }
+    }
   }
-  return { state: 'unknown', error: 'no chat tab appeared after clicking' };
+  return lastModal
+    ? { state: 'blocked', error: `clicked, but Boss showed: ${lastModal}` }
+    : { state: 'unknown', error: 'no chat tab appeared and the button did not change' };
 }

@@ -170,6 +170,24 @@ export async function captureTarget(targetId, file, writeFile) {
   }
 }
 
+/** Evaluate one expression in an already-open target, without reusing its tab. */
+export async function evaluateTarget(targetId, expression, timeoutMs = 8000) {
+  const tabs = await http('/json/list');
+  const t = tabs.find((x) => x.id === targetId);
+  if (!t) throw new Error('target not found');
+  const s = await Session.attach(t.webSocketDebuggerUrl);
+  try {
+    const r = await s.send(
+      'Runtime.evaluate',
+      { expression, awaitPromise: true, returnByValue: true },
+      timeoutMs
+    );
+    return r.result ? r.result.value : undefined;
+  } finally {
+    s.close();
+  }
+}
+
 class Session {
   constructor(ws) {
     this.ws = ws;
