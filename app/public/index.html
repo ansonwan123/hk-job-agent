@@ -372,7 +372,8 @@ const STATUS_LABEL = {
   failed: ['Failed', 'err'],
   error: ['Failed', 'err'],
 };
-const LOCKED = new Set(['submitted', 'contacted', 'already-applied']);
+// External postings are never retried: their flow lives on the employer's site.
+const LOCKED = new Set(['submitted', 'contacted', 'already-applied', 'external']);
 
 function showBanner(text) {
   $('#bannerText').textContent = text;

@@ -883,7 +883,7 @@ const server = http.createServer(async (req, res) => {
         const p = (c.postings || []).find((x) => x.source === 'jobsdb');
         if (!p) continue;
         const st = c.application && c.application.status;
-        if (st && ['submitted', 'already-applied', 'contacted'].includes(st)) continue;
+        if (st && ['submitted', 'already-applied', 'contacted', 'external'].includes(st)) continue;
         todo.push({ fingerprint: c.fingerprint, title: c.title, jobId: p.source_id ?? p.sourceId });
         if (todo.length >= limit) break;
       }
@@ -936,6 +936,15 @@ const server = http.createServer(async (req, res) => {
           `批量投递停在第 ${results.length} 个：${stopped === 'challenge' ? 'JobsDB 出了 Cloudflare 验证' : 'JobsDB 需要登录'}。你去浏览器窗口处理一下，回来告诉我，我继续剩下的。`
         );
       }
+
+      // Rule: an external posting is skipped, never retried, and reported.
+      const externals = results.filter((r) => r.state === 'external');
+      if (externals.length) {
+        const titles = externals.slice(0, 5).map((r) => `「${r.title}」`).join('、');
+        notifyOnce(
+          `跳过 ${externals.length} 个外部站点岗位（${titles}${externals.length > 5 ? ' …' : ''}）：这些岗位在雇主自己的网站上投递，每家的流程和表单都不一样，本工具不保证成功，也不会重试。想投的话点 Open 自己填，或者告诉我哪一家，我看看能不能适配。`
+        );
+      }
       return json(res, 200, {
         submit,
         requested: todo.length,
@@ -981,6 +990,14 @@ const server = http.createServer(async (req, res) => {
           screenshot: result.screenshot,
           error: result.error || (result.diagnose ? JSON.stringify(result.diagnose) : null),
         });
+
+        // Rule: external postings are skipped, not attempted, and explained.
+        if (result.state === 'external') {
+          const title = store.clustersByIds([fingerprint])[0]?.title || fingerprint;
+          notifyOnce(
+            `「${title}」在外部站点投递（${result.path || '雇主网站'}）：每家公司自己的申请流程和表单都不同，本工具不保证成功，已跳过并记账。要投的话点 Open 自己填。`
+          );
+        }
         return json(res, 200, { ...result, ledger });
       } catch (err) {
         const ledger = store.recordApplication({

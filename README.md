@@ -285,6 +285,12 @@ The filters used by the Python modules, roughly in order:
 - **Title** must not contain `senior`, `principal`, `lead`, `manager`, `head`,
   `director`, `architect`, `project manager`.
 - **Quick apply** must be available — external-apply postings are skipped.
+
+  **External postings are never attempted.** When a posting's apply link leaves
+  `hk.jobsdb.com`, the run stops before filling anything, records the state
+  `external`, and tells the user why: every employer site has its own flow, so
+  the tool cannot promise the form will go through. They are also excluded from
+  later batch runs, so a rerun does not waste time on them.
 - **Experience ceiling** (default 1 year, tolerated to 3) parsed out of the body.
 - **Salary band** HK$25,000–35,000 when a figure is actually listed.
 - **At least one skill overlap** with the profile.
