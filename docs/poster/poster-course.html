@@ -57,6 +57,15 @@
   h2 .n { color: var(--accent); font-weight: 700; margin-right: 2mm; }
   p { margin: 0 0 2mm; }
   p:last-child { margin-bottom: 0; }
+
+  .funnel, .chart { margin: 2mm 0 3mm; }
+  .frow, .crow { display: grid; grid-template-columns: 42mm 1fr 34mm; gap: 2.5mm; align-items: center; font-size: 6.9mm; margin-bottom: 1.8mm; }
+  .fbar, .ct { display: flex; height: 7mm; background: var(--wash); border-radius: 1mm; overflow: hidden; border: 1px solid var(--line); }
+  .fbar i, .ct i { display: block; height: 100%; background: var(--accent); }
+  .fbar i.soft, .ct i.soft { background: #9dc0e6; }
+  .fv, .cv { text-align: right; font-weight: 700; white-space: nowrap; font-size: 6.8mm; }
+  .ctitle { font-size: 6.4mm; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 1.5mm; font-weight: 700; }
+  .fnote { font-size: 6.6mm; color: var(--muted); }
   .pull { font-size: 10.6mm; font-style: italic; line-height: 1.3; border-top: 1.4mm solid var(--accent); padding-top: 3mm; margin: 0; }
   .small { font-size: 7.8mm; color: var(--muted); line-height: 1.3; }
 
@@ -154,12 +163,18 @@
       <section>
         <h2><span class="n">04</span>One run, end to end</h2>
         <div class="callout">“AI roles in Hong Kong, not sales.”</div>
-        <table>
-          <tr><td>PLAN</td><td>JobsDB “AI engineer” · Boss “大模型 算法”. Each source gets the words it actually understands.</td></tr>
-          <tr><td>ACT</td><td>30 and 60 postings returned. If one source fails, it is isolated and the run continues.</td></tr>
-          <tr><td>JUDGE</td><td>20 and 53 survive the salary, experience and title rules. The drops are listed with reasons.</td></tr>
-          <tr><td>REVIEW</td><td>Shortlist and answer sheet. A dry run stops on the review page; sending is a second confirmation.</td></tr>
-        </table>
+        <p><b>PLAN</b> — JobsDB “AI engineer”, Boss “大模型 算法”. Each source gets the words it actually uses.</p>
+        <div class="funnel">
+          <div class="frow"><span>JobsDB</span>
+            <span class="fbar"><i style="width:33%"></i><i class="soft" style="width:17%"></i></span>
+            <span class="fv">30 → 20</span></div>
+          <div class="frow"><span>Boss</span>
+            <span class="fbar"><i style="width:88%"></i><i class="soft" style="width:12%"></i></span>
+            <span class="fv">60 → 53</span></div>
+          <div class="fnote" style="margin:1mm 0 0 46mm">solid = kept after the rules · pale = dropped</div>
+        </div>
+        <p><b>JUDGE</b> kept 20 and 53 — salary, experience and title rules, with the drops named.</p>
+        <p><b>REVIEW</b> — shortlist and answer sheet. A dry run stops on the review page; sending is a second confirmation.</p>
       </section>
     </div>
 
@@ -207,15 +222,22 @@
 
       <section>
         <h2><span class="n">09</span>What we measured</h2>
-        <table>
-          <tr><th>Run</th><th>Result</th></tr>
-          <tr><td>Agent</td><td>4 rounds · 60 s · 10.6k tokens · 18 kept</td></tr>
-          <tr><td>One tool call</td><td>2.8 s · ~3.5k tokens · 30 raw, unfiltered</td></tr>
-          <tr><td>Boss paging</td><td>15 → 60 postings · 53 kept · 2.7 s</td></tr>
-          <tr><td>Batch dry run</td><td>2 jobs in 10.5 s, both reached review</td></tr>
-          <tr><td>Duplicate</td><td>2.8 s, refused, nothing re-sent</td></tr>
-        </table>
-        <p class="small" style="margin-top:2mm">The agent costs more time and tokens than a direct call. What it buys is source choice, translation, screening and a record.</p>
+        <div class="chart">
+          <div class="ctitle">wall clock</div>
+          <div class="crow"><span>one tool call</span><span class="ct"><i style="width:4.7%"></i></span><span class="cv">2.8 s</span></div>
+          <div class="crow"><span>agent, 4 rounds</span><span class="ct"><i style="width:100%"></i></span><span class="cv">60 s</span></div>
+        </div>
+        <div class="chart">
+          <div class="ctitle">tokens</div>
+          <div class="crow"><span>one tool call</span><span class="ct"><i style="width:33%"></i></span><span class="cv">3.5k</span></div>
+          <div class="crow"><span>agent</span><span class="ct"><i style="width:100%"></i></span><span class="cv">10.6k</span></div>
+        </div>
+        <div class="chart">
+          <div class="ctitle">tokens per kept job</div>
+          <div class="crow"><span>one tool call</span><span class="ct"><i style="width:20%"></i></span><span class="cv">117</span></div>
+          <div class="crow"><span>agent</span><span class="ct"><i style="width:100%"></i></span><span class="cv">589</span></div>
+        </div>
+        <p class="small">About 21× the wall clock and 5× the tokens per job. What it buys: source choice, translation, screening and a record.</p>
       </section>
 
       <section>
