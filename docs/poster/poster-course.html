@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>HK Job Agent — A0 course poster</title>
+<style>
+  @page { size: 841mm 1189mm; margin: 0; }
+  * { box-sizing: border-box; }
+  :root {
+    --paper: #f7f9fc;
+    --panel: #ffffff;
+    --ink: #16202e;
+    --muted: #5b6b80;
+    --accent: #2b6cb0;
+    --line: #d7e0ea;
+    --wash: #eef3f9;
+  }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); }
+  body {
+    width: 841mm; height: 1189mm;
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    padding: 26mm 34mm 20mm;
+    display: flex; flex-direction: column; gap: 7mm;
+    font-size: 9.9mm; line-height: 1.25;
+  }
+  .kicker { font-size: 6.2mm; letter-spacing: .26em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  h1 { font-size: 42mm; line-height: .92; margin: 3mm 0 2mm; letter-spacing: -.02em; }
+  .sub { font-size: 13.5mm; color: var(--ink); font-weight: 300; margin: 0 0 3mm; }
+  .sub b { font-weight: 600; }
+  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12mm; border-bottom: 1.6mm solid var(--ink); padding-bottom: 5mm; }
+  .head .left { max-width: 560mm; }
+  .head .right { text-align: right; font-size: 6.6mm; color: var(--muted); line-height: 1.5; }
+  .head .right b { color: var(--ink); font-size: 7.2mm; }
+  .meta { font-size: 7.2mm; color: var(--muted); }
+
+  .strip { display: grid; grid-template-columns: 2.35fr 1fr; gap: 7mm; }
+  .diagram { border: 1px solid var(--line); background: var(--panel); border-radius: 4mm; padding: 6mm 7mm; display: flex; flex-direction: column; gap: 4mm; }
+  .rowlab { font-size: 6.2mm; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .boxes { display: grid; gap: 3.5mm; }
+  .b { border: 1px solid var(--line); background: var(--wash); border-radius: 2.5mm; padding: 3.2mm 4mm; font-size: 7.6mm; line-height: 1.25; }
+  .b b { display: block; font-size: 8.1mm; }
+  .b span { color: var(--muted); }
+  .b.accent { border-color: var(--accent); background: #e9f1fa; }
+  .four { grid-template-columns: repeat(4, 1fr); }
+  .three { grid-template-columns: repeat(3, 1fr); }
+  .sources { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.6mm; font-size: 6.4mm; }
+  .src { border: 1px solid var(--line); border-radius: 2mm; padding: 2.2mm 2.4mm; text-align: center; background: var(--panel); display: flex; align-items: center; justify-content: center; font-size: 7.4mm; }
+  .src.hk { border-color: var(--accent); }
+  .note { font-size: 6.4mm; color: var(--muted); }
+  .arrowline { text-align: center; color: var(--muted); font-size: 6.4mm; letter-spacing: .2em; }
+
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .stat { border: 1px solid var(--line); background: var(--panel); border-radius: 3mm; padding: 4mm 4mm; }
+  .stat .v { font-size: 20mm; font-weight: 700; line-height: 1; letter-spacing: -.02em; }
+  .stat .k { font-size: 6.2mm; color: var(--muted); margin-top: 1.5mm; line-height: 1.25; }
+  .stat.hot .v { color: var(--accent); }
+
+  .main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8mm; flex: 1; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 5mm; }
+  section { break-inside: avoid; }
+  h2 { font-size: 11.6mm; margin: 0 0 2mm; line-height: 1.1; }
+  h2 .n { color: var(--accent); font-weight: 700; margin-right: 2mm; }
+  h3 { font-size: 8.6mm; margin: 0 0 1.2mm; }
+  p { margin: 0 0 2mm; }
+  p:last-child { margin-bottom: 0; }
+  .small { font-size: 7.8mm; color: var(--muted); line-height: 1.3; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 8.4mm; }
+  th, td { text-align: left; padding: 1.8mm 2mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 6.1mm; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  table.wrap td:first-child { white-space: normal; }
+
+  ol, ul { margin: 0 0 2mm; padding-left: 5mm; }
+  li { margin-bottom: 1.2mm; }
+  ol.tight, ul.tight { padding-left: 4.5mm; }
+  li b { color: var(--ink); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 1.6mm; margin: 1mm 0 2mm; }
+  .chip { border: 1px solid var(--line); border-radius: 99mm; padding: 1mm 2.6mm; font-size: 6.2mm; color: var(--muted); background: var(--panel); }
+  .chip.on { border-color: var(--accent); color: var(--accent); }
+
+  .callout { border-left: 1.6mm solid var(--accent); background: #eef4fb; padding: 2.6mm 3.4mm; font-size: 6.9mm; border-radius: 0 2mm 2mm 0; }
+  .flow { display: flex; flex-wrap: wrap; gap: 1.4mm; align-items: center; font-size: 7.2mm; color: var(--muted); }
+  .flow .step { border: 1px solid var(--line); background: var(--panel); border-radius: 2mm; padding: 1.2mm 2.2mm; }
+  .flow .stop { border-color: #c0392b; color: #c0392b; }
+
+  .band { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4mm; border-top: 1.2mm solid var(--ink); border-bottom: 1.2mm solid var(--ink); padding: 4mm 0; }
+  .band .b1 .v { font-size: 15mm; font-weight: 700; line-height: 1; }
+  .band .b1 .k { font-size: 6.2mm; color: var(--muted); margin-top: 1.4mm; line-height: 1.25; }
+  .band .b1 .s { font-size: 6mm; color: var(--muted); margin-top: 1mm; }
+
+  .quote { border-top: 1px solid var(--line); padding-top: 4mm; display: grid; grid-template-columns: 3fr 1fr; gap: 8mm; align-items: center; }
+  .quote p { font-size: 8.6mm; font-style: italic; margin: 0; }
+  .quote .right { font-size: 6.4mm; color: var(--muted); text-align: right; line-height: 1.45; }
+  footer { display: flex; justify-content: space-between; gap: 10mm; border-top: 1px solid var(--line); padding-top: 3.5mm; font-size: 5.6mm; color: var(--muted); line-height: 1.4; }
+  footer .refs { max-width: 620mm; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div class="left">
+      <div class="kicker">Agentic AI for Business &amp; Fintech · Group project · Poster session 2026</div>
+      <h1>HK Job Agent</h1>
+      <div class="sub">From search to submit — a supervised, tool-using agent for Hong Kong graduates</div>
+      <div class="meta">Team Member 1 · Team Member 2 · Team Member 3 · Team Member 4 &nbsp;|&nbsp; MSc Programme · University · Hong Kong &nbsp;|&nbsp; December 2026</div>
+    </div>
+    <div class="right">
+      <b>github.com/ansonwan123/hk-job-agent</b><br/>
+      MIT · Node 22.5+ · local SQLite · your own Chrome
+    </div>
+  </div>
+
+  <div class="strip">
+    <div class="diagram">
+      <div class="rowlab">01 / Candidate interface</div>
+      <div class="boxes four">
+        <div class="b"><b>Natural-language goal</b><span>role, city, salary, constraints</span></div>
+        <div class="b"><b>Checked shortlist</b><span>what survived, and why</span></div>
+        <div class="b"><b>Answer sheet</b><span>exact claims before sending</span></div>
+        <div class="b"><b>Append-only ledger</b><span>every attempt, auditable</span></div>
+      </div>
+      <div class="arrowline">GOAL ↓</div>
+      <div class="rowlab">02 / Agent core</div>
+      <div class="boxes three">
+        <div class="b accent"><b>LLM planner</b><span>chooses sources · rewrites the query</span></div>
+        <div class="b accent"><b>Tool router</b><span>calls · retries · stops at 8 rounds</span></div>
+        <div class="b accent"><b>Context</b><span>profile · playbooks · saved jobs</span></div>
+      </div>
+      <div class="arrowline">TOOL CALLS ↓ &nbsp;&nbsp; OBSERVE → REFLECT → STOP &nbsp;&nbsp; FINAL JSON: KEEP + NOTE</div>
+      <div class="rowlab">03 / Sources, tools &amp; memory</div>
+      <div class="sources">
+        <div class="src hk">JobsDB</div><div class="src hk">Boss</div><div class="src">Unitree</div><div class="src">Tencent</div>
+        <div class="src">Meituan</div><div class="src">Greenhouse</div><div class="src">Ashby</div><div class="src">Lever</div>
+      </div>
+      <div class="boxes four" style="margin-top:1mm">
+        <div class="b"><b>Apply executor</b><span>JobsDB only</span></div>
+        <div class="b"><b>Greeting executor</b><span>Boss only</span></div>
+        <div class="b"><b>MCP bridge</b><span>drive it from an agent</span></div>
+        <div class="b"><b>SQLite ledger</b><span>local, append-only</span></div>
+      </div>
+      <div class="note">Browser sources reuse a Chrome you are already logged into; feed sources need no key. All state stays in one local file.</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat hot"><div class="v">8</div><div class="k">job sources<br/>HK · mainland · global</div></div>
+      <div class="stat"><div class="v">3</div><div class="k">site playbooks<br/>read at runtime</div></div>
+      <div class="stat"><div class="v">8</div><div class="k">tool rounds<br/>maximum per goal</div></div>
+      <div class="stat"><div class="v">10</div><div class="k">applies per batch<br/>dry-run by default</div></div>
+      <div class="stat"><div class="v">15</div><div class="k">Boss greetings<br/>per day, capped</div></div>
+      <div class="stat"><div class="v">0</div><div class="k">external forms<br/>guessed at</div></div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="col">
+      <section>
+        <h2><span class="n">01</span>The problem is not a lack of listings</h2>
+        <p>Graduates apply across fragmented boards, career pages and regional platforms. Every application means re-reading requirements, retyping the same facts, and tracking status by hand. The work is repetitive; the stakes are not — a missed deadline or a duplicate costs an opportunity.</p>
+        <table>
+          <tr><td>18</td><td>applications per graduate on average [1]</td></tr>
+          <tr><td>+81%</td><td>applications per advert, 2024 vs prior year [2]</td></tr>
+          <tr><td>30–60 min</td><td>estimated tailoring time per application — a planning assumption, not a measurement</td></tr>
+        </table>
+      </section>
+
+      <section>
+        <h2><span class="n">02</span>Why existing tools stop short</h2>
+        <p>Most tools optimise one step. The gap is the hand-off between discovery, judgement, and the irreversible submit.</p>
+        <table>
+          <tr><th>Approach</th><th>Solves</th><th>Still leaves you doing</th></tr>
+          <tr><td>Boards + sheet</td><td>Discovery</td><td>Re-checking, forms, chasing status</td></tr>
+          <tr><td>AI CV tools</td><td>One document or score</td><td>Moving across sites, proving what was sent</td></tr>
+          <tr><td>Auto-apply bots</td><td>Volume</td><td>Relevance, explanation, duplicates, account control</td></tr>
+          <tr><td><b>HK Job Agent</b></td><td>Goal → shortlist → reviewed submission</td><td>Final judgement stays with the candidate</td></tr>
+        </table>
+      </section>
+
+      <section>
+        <h2><span class="n">03</span>What we built</h2>
+        <ol class="tight">
+          <li><b>Goal-conditioned orchestration.</b> One sentence becomes source-specific queries across eight platforms, with local deduplication.</li>
+          <li><b>Portable site skills.</b> Operational knowledge lives in markdown playbooks the agent reads on demand — not in hidden prompts or fine-tuned weights.</li>
+          <li><b>Supervised actuation.</b> A state-machine executor with dry run, human hand-off, an append-only ledger, and duplicate suppression.</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2><span class="n">04</span>One run, end to end</h2>
+        <div class="callout">“AI engineer roles in Hong Kong, HK$25–35k, one year of experience or less.”</div>
+        <table>
+          <tr><td>PLAN</td><td>JobsDB “AI engineer” · Boss “大模型 算法”. Chinese for mainland sites, English for HK and global.</td></tr>
+          <tr><td>ACT</td><td>30 + 60 postings returned. A broken source is isolated; the run continues.</td></tr>
+          <tr><td>JUDGE</td><td>20 + 53 pass salary, experience, job-age, title and skill rules. Drops are explained.</td></tr>
+          <tr><td>REVIEW</td><td>Shortlist and answer sheet. A dry run stops at <i>/review</i>; sending needs a second confirmation.</td></tr>
+        </table>
+      </section>
+    </div>
+
+    <div class="col">
+      <section>
+        <h2><span class="n">05</span>Inside the agent loop</h2>
+        <p>The model chooses what to search, in which language, and what to keep. It never invents a posting: every item must come back from a tool.</p>
+        <div class="flow">
+          <span class="step">Plan · source + query per site</span> →
+          <span class="step">Act · search · read skill · retry</span> →
+          <span class="step">Observe · postings, errors, human needs</span> →
+          <span class="step">Judge · rules + relevance</span>
+        </div>
+        <p class="small" style="margin-top:2mm">Maximum 8 rounds, 45 s per tool call. Each adapter normalises its own site into a shared shape, so a failed source never takes the run down.</p>
+        <table>
+          <tr><td>search_jobs</td><td>Search one source; the model may retry with new words or another site.</td></tr>
+          <tr><td>read_skill</td><td>Load a site playbook before searching, or when a source returns zero.</td></tr>
+          <tr><td>saved_jobs</td><td>Query the local store without making a network request.</td></tr>
+          <tr><td>apply / contact</td><td>Execute an application or greeting; every attempt is written to the ledger.</td></tr>
+        </table>
+        <div class="callout" style="margin-top:2mm">Final contract: <b>{"keep": ["jobsdb:95783288", …], "note": "dropped 6 senior roles; 2 below band"}</b> — a checkable answer, not free-form prose.</div>
+      </section>
+
+      <section>
+        <h2><span class="n">06</span>Applying without losing control</h2>
+        <p>The apply step is a state machine, not a blind click. The driver re-reads the page after every transition and stops on anything unexpected.</p>
+        <div class="flow">
+          <span class="step">/job/:id/apply</span>→<span class="step">role requirements</span>→<span class="step">profile</span>→<span class="step">review</span>→<span class="step">success</span>
+        </div>
+        <div class="flow" style="margin-top:2mm">
+          <span class="step">dry run stops here</span>
+          <span class="step stop">external ATS · stop, say why</span>
+          <span class="step stop">challenge · wait for human</span>
+          <span class="step stop">blocked · diagnose fields</span>
+        </div>
+        <ul class="tight" style="margin-top:2mm">
+          <li><b>Dry run first.</b> Fills the form, stops at review. Submit is a second, separate action.</li>
+          <li><b>Human hand-off.</b> Cloudflare and login walls open a browser and wait. Never bypassed.</li>
+          <li><b>Hard caps.</b> 10 applies per batch, 15 greetings a day, one run at a time, a stop button.</li>
+          <li><b>No fabrication.</b> The answer sheet is shown before sending; profile, CV and work rights are never invented.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2><span class="n">07</span>The ledger is a control surface</h2>
+        <p>An application is an external side effect. One append-only row per attempt — mode, status, path, steps, answers snapshot, screenshot, error. The latest row wins and history is never edited; the site itself remains the final truth.</p>
+        <div class="chips">
+          <span class="chip on">review</span><span class="chip on">submitted</span><span class="chip">already-applied</span>
+          <span class="chip">login-required</span><span class="chip">challenge</span><span class="chip">expired</span>
+          <span class="chip">external</span><span class="chip">blocked</span><span class="chip">error</span>
+        </div>
+        <p class="small">A dry run still counts as an attempt. Active states block another attempt unless an override is explicit. “What did I tell this employer?” always has an answer.</p>
+      </section>
+    </div>
+
+    <div class="col">
+      <section>
+        <h2><span class="n">08</span>Site knowledge is portable</h2>
+        <p>Every platform has its own traps. That knowledge lives in markdown playbooks the agent reads at runtime — inspectable, editable, versioned like code.</p>
+        <table class="wrap">
+          <tr><td>boss-zhipin-jobs</td><td>Selectors, the obfuscated salary font, the chat page that never answers page evaluation.</td></tr>
+          <tr><td>jobsdb-apply</td><td>The apply funnel, the questionnaire answer table, Cloudflare hand-off, external-ATS detection.</td></tr>
+          <tr><td>cn-company-careers</td><td>How to find a company's JSON job API instead of scraping fragile HTML.</td></tr>
+        </table>
+        <p class="small" style="margin-top:2mm">No fine-tuning, no hidden prompt. When a site changes, a human edits a text file and the model stays the same.</p>
+      </section>
+
+      <section>
+        <h2><span class="n">09</span>What the pilot suggests</h2>
+        <ul class="tight">
+          <li><b>The agent is not the cheapest path.</b> It spends roughly three times the tokens of one direct tool call. It buys source choice, translation, screening and an audit trail.</li>
+          <li><b>Reliability is a hand-off design.</b> The system works when a human handles the wall, and fails safely when nobody is there.</li>
+          <li><b>Site knowledge beats model choice.</b> The same loop improved when the playbook improved — not when the prompt got longer.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2><span class="n">10</span>How we will evaluate it</h2>
+        <ol class="tight">
+          <li><b>Instrumented runs — done.</b> Latency, tokens, kept vs filtered, failure states, duplicate catches.</li>
+          <li><b>User study — next.</b> 15–20 HK final-year students: time-to-shortlist, relevance, trust, and when they override the agent.</li>
+          <li><b>Business test — next.</b> Willingness to pay, career-centre interviews, cost per quality application.</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2><span class="n">11</span>Limits and next experiments</h2>
+        <p><b>Known limits.</b> Single user, single machine, no controlled study. Only JobsDB can be applied to; Boss can be greeted; the rest are discovery-only. Cross-language duplicates (AI Engineer vs AI 工程师) are not merged yet. Profile and answers are hand-configured.</p>
+        <p><b>Next.</b> A 15–20 participant study; more executors and a requisition id as a strong key; scheduled monitoring for new and closing roles; evidence-grounded CV tailoring; a willingness-to-pay test with career centres.</p>
+        <p class="small"><b>Ethics.</b> Automated applications may violate platform terms and put an account at risk. This is a personal-use prototype: it shows the answer sheet, defaults to dry run, and does not claim to replace the candidate's judgement.</p>
+      </section>
+
+      <section>
+        <h2><span class="n">12</span>Adoption path</h2>
+        <table>
+          <tr><td>Individual</td><td>Time-limited subscription during an active search. Paid only when it saves hours.</td></tr>
+          <tr><td>Campus</td><td>Career-centre pilot with a measured cohort. The centre gets outcome evidence, not just a licence.</td></tr>
+          <tr><td>Institution</td><td>Cohort licence after outcomes and compliance review.</td></tr>
+        </table>
+        <p class="small" style="margin-top:2mm">Counter-position: if this becomes mass spam it destroys the signal it depends on. Caps, dry run and duplicate control are product constraints, not settings. We would stop if duplicates exceed 1% in a supervised trial, if users cannot explain a keep/drop decision, or if platform terms make the account risk unacceptable.</p>
+      </section>
+    </div>
+  </div>
+
+  <div class="band">
+    <div class="b1"><div class="v">30 → 20</div><div class="k">kept, JobsDB one page</div><div class="s">4 agent rounds · 60 s · 10.6k tokens</div></div>
+    <div class="b1"><div class="v">60 → 53</div><div class="k">kept, Boss two pages</div><div class="s">2.7 s · Chinese query</div></div>
+    <div class="b1"><div class="v">10.5 s</div><div class="k">two-job dry run</div><div class="s">both reached /review</div></div>
+    <div class="b1"><div class="v">2.8 s</div><div class="k">duplicate caught</div><div class="s">“already contacted”, nothing re-sent</div></div>
+    <div class="b1"><div class="v">150+</div><div class="k">submissions by the upstream engine</div><div class="s">personal account — context, not this pilot</div></div>
+  </div>
+
+  <div class="quote">
+    <p>“Agentic does not mean autonomous. The useful unit is a supervised loop: the model plans and explains, tools act, a ledger remembers, and the candidate decides.”</p>
+    <div class="right">
+      <b>Run the prototype</b><br/>
+      node bin/hk-job-agent.mjs start<br/>
+      … doctor · mcp
+    </div>
+  </div>
+
+  <footer>
+    <div class="refs">
+      <b>References.</b> [1] CUHK Career Planning &amp; Development Centre, <i>A Profile of 2024 Graduates in Statistics</i>, 2024. [2] JobsDB, <i>2024 Annual Data: Average Job Applications per Advertisement Soars over 80%</i>, 2024. [3] HK Job Agent repository and internal design notes, 2026.
+      Time-per-application is a planning assumption to be validated by the user study.
+    </div>
+    <div>Pilot evidence: single-machine instrumented runs, November 2026. Engineering signals, not a controlled benchmark.</div>
+  </footer>
+</body>
+</html>
