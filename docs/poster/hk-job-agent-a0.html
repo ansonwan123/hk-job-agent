@@ -38,11 +38,11 @@
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 13mm; }
 
   .loop { display: grid; gap: 5mm; }
-  .step { border: 1px solid var(--line); background: var(--panel); border-radius: 5mm; padding: 6.5mm 8mm; position: relative; }
+  .step { border: 1px solid var(--line); background: var(--panel); border-radius: 5mm; padding: 7.5mm 8.5mm; position: relative; }
   .step .n { position: absolute; top: 6mm; right: 8mm; font-size: 6.5mm; color: var(--accent); font-weight: 700; }
   .step h3 { margin: 0 0 2mm; font-size: 9mm; }
   .step p { margin: 0; font-size: 6.4mm; line-height: 1.45; color: #b6c2d4; }
-  .arrow { text-align: center; color: var(--muted); font-size: 8mm; line-height: .5; }
+  .arrow { text-align: center; color: var(--muted); font-size: 6mm; line-height: .35; }
 
   table { width: 100%; border-collapse: collapse; font-size: 6.3mm; }
   th, td { text-align: left; padding: 2.4mm 2.4mm; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -59,8 +59,8 @@
   .shot img { width: 100%; display: block; }
   .shot.cover img { height: 196mm; object-fit: cover; object-position: top left; }
   .shot.batch img { height: 196mm; object-fit: contain; }
-  .shot.chat { grid-column: 1 / -1; }
-  .shot.chat img { height: 100mm; object-fit: cover; object-position: left center; }
+  .chatrow { grid-column: 1 / -1; display: grid; grid-template-columns: 1.45fr 1fr; gap: 5mm; align-items: start; }
+  .shot.chat img { height: 110mm; object-fit: contain; background: #0c1017; }
   .shot .cap { padding: 2.4mm 4mm; font-size: 5.9mm; color: var(--muted); border-top: 1px solid var(--line); }
   .shot .cap b { color: var(--text); font-weight: 600; }
 
@@ -130,6 +130,11 @@
           <td>Their published job feed (JSON) · Unitree, Tencent, Meituan, Greenhouse, Ashby, Lever</td>
         </tr>
       </table>
+      <p class="sub" style="margin:6mm 0 0">
+        <b style="color:var(--text)">Why the mix.</b> A feed answers in under a second and either works
+        or fails loudly. The two browsers cost two or three seconds each, but when they break there is a
+        page you can look at, which is the only reason they are worth keeping.
+      </p>
     </div>
   </div>
 
@@ -162,9 +167,16 @@
       <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/poster/crop-batch.png" />
       <div class="cap"><b>Batch apply</b> — the queue, then every answer it is about to type into the form. Nothing is sent until you choose Dry run or Submit.</div>
     </div>
-    <div class="shot chat">
-      <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/poster/crop-chat.png" />
-      <div class="cap"><b>Assistant, close up</b> — each run reports what it kept and what it dropped; a blocked site asks you to clear it, and the same line becomes a desktop alert.</div>
+    <div class="chatrow">
+      <div class="shot chat">
+        <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/poster/crop-chat.png" />
+        <div class="cap"><b>Assistant</b> — run reports, blocked sites and alerts in one thread</div>
+      </div>
+      <div class="note">
+        <b>What you get told</b><span>Every run posts what it kept and what it dropped. When a site
+        wants a human it says so in the same thread, and that line also shows up as a desktop
+        notification — you do not have to sit and watch the tab.</span>
+      </div>
     </div>
   </div>
 
