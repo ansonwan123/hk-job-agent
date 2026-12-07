@@ -19,7 +19,7 @@
   html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
   body {
     width: 841mm; height: 1189mm;
-    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    font-family: "Segoe UI", system-ui, sans-serif;
     padding: 30mm 42mm 26mm;
     display: flex; flex-direction: column;
     background:
@@ -30,12 +30,12 @@
   .kicker { font-size: 11mm; letter-spacing: .32em; color: var(--accent); font-weight: 600; text-transform: uppercase; }
   h1 { font-size: 44mm; line-height: .96; margin: 6mm 0 6mm; letter-spacing: -.02em; }
   h1 span { color: var(--accent); }
-  .tagline { font-size: 14.5mm; line-height: 1.35; color: #c3cddd; max-width: 640mm; font-weight: 300; }
+  .tagline { font-size: 14.5mm; line-height: 1.35; color: #c3cddd; max-width: 660mm; font-weight: 300; }
   .tagline b { color: var(--text); font-weight: 600; }
   .rule { height: 1px; background: var(--line); margin: 11mm 0; }
 
   h2 { font-size: 13.5mm; margin: 0 0 5mm; letter-spacing: .02em; }
-  h2 small { display: block; font-size: 8mm; color: var(--muted); font-weight: 400; letter-spacing: .06em; margin-top: 3mm; }
+  .sub { font-size: 7.6mm; color: var(--muted); margin: -3mm 0 6mm; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 13mm; }
 
   .loop { display: grid; gap: 6mm; }
@@ -46,10 +46,9 @@
   .arrow { text-align: center; color: var(--muted); font-size: 9mm; line-height: .6; }
 
   table { width: 100%; border-collapse: collapse; font-size: 6.9mm; }
-  th, td { text-align: left; padding: 3.2mm 2.8mm; border-bottom: 1px solid var(--line); }
-  th { color: var(--muted); font-weight: 500; font-size: 6.8mm; letter-spacing: .04em; text-transform: uppercase; }
-  td.id { color: var(--accent); font-family: Consolas, monospace; font-size: 7mm; }
-  .pill { display: inline-block; padding: 1mm 3mm; border-radius: 99mm; border: 1px solid var(--line); font-size: 6.2mm; color: var(--muted); }
+  th, td { text-align: left; padding: 3.2mm 2.8mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 6.4mm; letter-spacing: .04em; text-transform: uppercase; }
+  td.id { color: var(--accent); font-family: Consolas, monospace; font-size: 6.7mm; white-space: nowrap; }
 
   .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
   .shot { border: 1px solid var(--line); border-radius: 6mm; overflow: hidden; background: #0c1017; }
@@ -64,130 +63,136 @@
   .stat.good .v { color: var(--good); }
   .stat.warn .v { color: var(--warn); }
 
-  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; }
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 9mm; }
   .rule-item { border-left: 2mm solid var(--accent); padding: 2mm 0 2mm 7mm; }
   .rule-item b { font-size: 8.2mm; display: block; margin-bottom: 2mm; }
   .rule-item p { margin: 0; font-size: 6.9mm; line-height: 1.5; color: #b6c2d4; }
 
   footer { margin-top: auto; padding-top: 8mm; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: flex-end; }
   footer .left { font-size: 7.4mm; line-height: 1.6; }
-  footer .left b { color: var(--accent); font-family: Consolas, monospace; font-size: 7.4mm; }
-  footer .right { font-size: 6.6mm; color: var(--muted); text-align: right; line-height: 1.6; }
+  footer .left b { color: var(--accent); font-family: Consolas, monospace; font-size: 7mm; }
+  footer .right { font-size: 6.4mm; color: var(--muted); text-align: right; line-height: 1.6; }
 </style>
 </head>
 <body>
-  <div class="kicker">Agent Application · Hong Kong</div>
+  <div class="kicker">An agent application · Hong Kong</div>
   <h1>HK Job <span>Agent</span></h1>
   <div class="tagline">
-    A model sits in the middle. It decides which sites to search, in which language,
-    and <b>which results are worth keeping</b>. The adapters are its hands, not the product.
+    You say what you're after. A model picks the sites, rewrites the query for each one,
+    and throws out the jobs that don't fit. The scrapers underneath are just its hands.
   </div>
 
   <div class="rule"></div>
 
   <div class="cols">
     <div>
-      <h2>The loop<small>每一次搜索都走这三步，不是写死的流程</small></h2>
+      <h2>How a search runs</h2>
+      <div class="sub">Three steps, in this order. None of them are hard-coded.</div>
       <div class="loop">
         <div class="step"><div class="n">01</div>
           <h3>Plan</h3>
-          <p>The agent reads the goal, picks sources, and translates the query per site
-             (中文 for Boss, English for JobsDB, 技术词 only for 腾讯 / 美团).</p>
+          <p>Reads the goal, picks which sites to hit, and rewrites the query for each:
+             Chinese for Boss, English for JobsDB, plain technical terms for Tencent and Meituan.</p>
         </div>
         <div class="arrow">↓</div>
         <div class="step"><div class="n">02</div>
           <h3>Act</h3>
-          <p>Tools: search_jobs · saved_jobs · apply_all · contact_all · read_skill.
-             Browser work goes through one real Chrome over CDP, with the user's own logins.</p>
+          <p>Search, check the local database, apply, greet, or open a skill file.
+             Browser work runs in one real Chrome you are already logged into.</p>
         </div>
         <div class="arrow">↓</div>
         <div class="step"><div class="n">03</div>
           <h3>Judge</h3>
-          <p>Salary, experience, job age and title rules are applied to what came back.
-             The agent states what it dropped and why — the run is auditable.</p>
+          <p>Applies your salary, experience and job-age rules to whatever came back,
+             then says what it dropped and why. You can check the reasoning.</p>
         </div>
       </div>
     </div>
 
     <div>
-      <h2>Sources<small>8 个来源，语言和抓取方式各不相同</small></h2>
+      <h2>Where it looks</h2>
+      <div class="sub">Eight sites, each with its own language and its own way of answering.</div>
       <table>
-        <tr><th>Source</th><th>How</th><th>Note</th></tr>
-        <tr><td class="id">jobsdb</td><td>Chrome / CDP</td><td>HK · Cloudflare hand-off</td></tr>
-        <tr><td class="id">boss</td><td>Chrome / CDP</td><td>CN · JSON API 30/page</td></tr>
-        <tr><td class="id">ctgoodjobs</td><td>Chrome / CDP</td><td>HK</td></tr>
-        <tr><td class="id">unitree</td><td>public JSON</td><td>CN · 26 roles</td></tr>
-        <tr><td class="id">tencent</td><td>public JSON</td><td>CN</td></tr>
-        <tr><td class="id">meituan</td><td>public JSON</td><td>CN</td></tr>
+        <tr><th>Site</th><th>How</th><th>Notes</th></tr>
+        <tr><td class="id">jobsdb</td><td>Chrome / CDP</td><td>Hong Kong · Cloudflare hand-off</td></tr>
+        <tr><td class="id">boss</td><td>Chrome / CDP</td><td>Mainland · JSON API, 30 per page</td></tr>
+        <tr><td class="id">ctgoodjobs</td><td>Chrome / CDP</td><td>Hong Kong</td></tr>
+        <tr><td class="id">unitree</td><td>public JSON</td><td>Mainland · 26 roles</td></tr>
+        <tr><td class="id">tencent</td><td>public JSON</td><td>Mainland</td></tr>
+        <tr><td class="id">meituan</td><td>public JSON</td><td>Mainland</td></tr>
         <tr><td class="id">greenhouse</td><td>public JSON</td><td>Global</td></tr>
         <tr><td class="id">ashby · lever</td><td>public JSON</td><td>Global</td></tr>
       </table>
 
-      <h2 style="margin-top:16mm">Skills, shipped with the app<small>知识随包分发，换台机器也在</small></h2>
+      <h2 style="margin-top:14mm">Notes it can read</h2>
+      <div class="sub">Written down after the sites broke, and shipped with the app.</div>
       <table>
-        <tr><td class="id">boss-zhipin-jobs</td><td>selectors · font-obfuscated salary · chat page caveats</td></tr>
-        <tr><td class="id">jobsdb-apply</td><td>apply funnel · answer sheet · Cloudflare hand-off</td></tr>
-        <tr><td class="id">cn-company-careers</td><td>how to find a company's job API</td></tr>
+        <tr><td class="id">boss-zhipin-jobs</td><td>selectors, the obfuscated salary font, why the chat page hangs</td></tr>
+        <tr><td class="id">jobsdb-apply</td><td>the apply funnel, the answer sheet, what Cloudflare does to it</td></tr>
+        <tr><td class="id">cn-company-careers</td><td>how to find a company's job API instead of scraping HTML</td></tr>
       </table>
     </div>
   </div>
 
   <div class="rule"></div>
 
-  <h2>What it looks like<small>真实运行截图</small></h2>
+  <h2>What it looks like</h2>
+  <div class="sub">Screenshots from real runs this week.</div>
   <div class="shots">
     <div class="shot">
       <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/job-radar/ui-proto-search.png" />
-      <div class="cap"><b>Search</b> — one goal box, 8 source chips, salary / experience filters</div>
+      <div class="cap"><b>Search</b> — one goal box, eight source chips, salary and experience filters</div>
     </div>
     <div class="shot">
       <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/job-radar/ui-proto-batch-modal.png" />
-      <div class="cap"><b>Batch apply</b> — queue + the exact answer sheet before anything is sent</div>
+      <div class="cap"><b>Batch apply</b> — the queue and the exact answer sheet before anything is sent</div>
     </div>
     <div class="shot">
       <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/job-radar/ui-proto-chat2.png" />
-      <div class="cap"><b>Assistant</b> — run summaries, Cloudflare walls, desktop alerts</div>
+      <div class="cap"><b>Assistant</b> — what finished, what is blocked, and a desktop alert when it needs you</div>
     </div>
     <div class="shot">
       <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/job-radar/ui-proto-modal.png" />
-      <div class="cap"><b>Single apply</b> — answers shown, dry run vs submit</div>
+      <div class="cap"><b>Single apply</b> — the answers it will fill, then dry run or send</div>
     </div>
   </div>
 
   <div class="rule"></div>
 
-  <h2>Measured, not claimed<small>同一批适配器，两种驱动方式</small></h2>
+  <h2>What a run actually costs</h2>
+  <div class="sub">Measured on this machine, not estimated.</div>
   <table>
-    <tr><th style="width:32%">Run</th><th>Agent decides</th><th>One direct tool call</th></tr>
-    <tr><td>JobsDB "AI" — 30 results</td><td>4 rounds · 60 s · 10.6k tokens · 20 kept after screening</td><td>1 call · 2.8 s · ~3.5k tokens · 30 raw, unfiltered</td></tr>
-    <tr><td>Boss "大模型" — 2 pages</td><td colspan="2">60 raw / 53 kept in 2.7 s (was 15 before the JSON API + scroll fallback)</td></tr>
-    <tr><td>Batch apply — 2 jobs, dry run</td><td colspan="2">2/2 reached the review page in 10.5 s; remaining 13 → 11</td></tr>
-    <tr><td>Greet — job already chatted</td><td colspan="2">2.8 s, state already-contacted, nothing re-sent</td></tr>
+    <tr><th style="width:30%">Run</th><th>Agent decides</th><th>One direct tool call</th></tr>
+    <tr><td>JobsDB &ldquo;AI&rdquo; — 30 results</td><td>4 rounds · 60 s · 10.6k tokens · 20 kept after screening</td><td>1 call · 2.8 s · about 3.5k tokens · 30 raw, unfiltered</td></tr>
+    <tr><td>Boss — Chinese query, 2 pages</td><td colspan="2">60 scraped, 53 kept, 2.7 s. It was 15 before the JSON API and the scroll fallback.</td></tr>
+    <tr><td>Batch apply — 2 jobs, dry run</td><td colspan="2">Both reached the review page in 10.5 s; the queue went from 13 down to 11.</td></tr>
+    <tr><td>Greet a job we already talked to</td><td colspan="2">2.8 s, reported &ldquo;already contacted&rdquo;, nothing re-sent.</td></tr>
   </table>
 
   <div class="rule"></div>
 
-  <h2>Rules the tool refuses to break<small>这几条是设计约束，不是待办</small></h2>
+  <h2>Things it won't do</h2>
+  <div class="sub">Four rules that are part of the design, not a to-do list.</div>
   <div class="rules">
-    <div class="rule-item"><b>Never submit silently</b>
-      <p>Every batch opens the answer sheet first. Dry run stops on the review page;
-         submit is a separate confirmation.</p></div>
-    <div class="rule-item"><b>External sites are skipped</b>
-      <p>If the apply link leaves JobsDB, nothing is filled and the user is told:
-         every employer has its own flow, so success cannot be promised.</p></div>
-    <div class="rule-item"><b>Humans keep the walls</b>
-      <p>Cloudflare and logins are handed to the user with the browser focused,
-         the run waits, and the assistant tab says what is blocking.</p></div>
-    <div class="rule-item"><b>Caps everywhere</b>
-      <p>10 applies per batch, 15 Boss greetings per day, one run at a time,
-         and a stop button that aborts the model mid-thought.</p></div>
+    <div class="rule-item"><b>Submit behind your back</b>
+      <p>Every batch shows the answer sheet first. A dry run stops on the review page;
+         sending is a second, separate confirmation.</p></div>
+    <div class="rule-item"><b>Guess at an external form</b>
+      <p>If the apply link leaves JobsDB, it stops before filling anything and tells you why.
+         Every employer has a different form, and pretending otherwise breaks at the last step.</p></div>
+    <div class="rule-item"><b>Get around a wall</b>
+      <p>Cloudflare and logins get a focused browser window and a line in the assistant tab.
+         The run waits for you. It does not try to be clever about it.</p></div>
+    <div class="rule-item"><b>Run without limits</b>
+      <p>10 applies per batch, 15 Boss greetings a day, one run at a time,
+         and a stop button that cuts the model off mid-thought.</p></div>
   </div>
 
   <div class="rule"></div>
 
   <div class="stats">
-    <div class="stat"><div class="v">8</div><div class="k">sources<br/>one interface</div></div>
-    <div class="stat good"><div class="v">30</div><div class="k">JobsDB / Boss<br/>results per page</div></div>
+    <div class="stat"><div class="v">8</div><div class="k">sites<br/>one interface</div></div>
+    <div class="stat good"><div class="v">30</div><div class="k">results per page<br/>JobsDB and Boss</div></div>
     <div class="stat"><div class="v">10</div><div class="k">applies<br/>per batch</div></div>
     <div class="stat warn"><div class="v">15</div><div class="k">Boss greetings<br/>per day</div></div>
     <div class="stat good"><div class="v">0</div><div class="k">external forms<br/>attempted</div></div>
@@ -199,8 +204,8 @@
       node bin/hk-job-agent.mjs start &nbsp;·&nbsp; doctor &nbsp;·&nbsp; mcp
     </div>
     <div class="right">
-      Agent application · Node 22+ · zero dependencies<br/>
-      CDP over your own Chrome · SQLite ledger · MIT
+      Node 22+ · no dependencies · your own Chrome<br/>
+      SQLite ledger on your disk · MIT
     </div>
   </footer>
 </body>
