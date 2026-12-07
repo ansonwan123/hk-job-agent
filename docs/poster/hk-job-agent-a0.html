@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>HK Job Agent — A0 Poster v2</title>
+<title>HK Job Agent — A0 Poster v3</title>
 <style>
   @page { size: 841mm 1189mm; margin: 0; }
   * { box-sizing: border-box; }
@@ -11,7 +11,7 @@
     --panel: #111722;
     --line: #222c3d;
     --text: #e7ecf5;
-    --muted: #8b97ad;
+    --muted: #97a3b8;
     --accent: #6ea8ff;
     --good: #6ee7b7;
     --warn: #f0c674;
@@ -20,39 +20,38 @@
   body {
     width: 841mm; height: 1189mm;
     font-family: "Segoe UI", system-ui, sans-serif;
-    padding: 28mm 42mm 22mm;
+    padding: 26mm 40mm 20mm;
     display: flex; flex-direction: column;
     background:
       radial-gradient(1200mm 700mm at 15% -10%, #16233a 0%, rgba(10,13,19,0) 60%),
       radial-gradient(900mm 600mm at 100% 10%, #14202f 0%, rgba(10,13,19,0) 55%),
       var(--bg);
   }
-  .kicker { font-size: 10.5mm; letter-spacing: .32em; color: var(--accent); font-weight: 600; text-transform: uppercase; }
-  h1 { font-size: 40mm; line-height: .96; margin: 5mm 0 5mm; letter-spacing: -.02em; }
+  .kicker { font-size: 12mm; letter-spacing: .3em; color: var(--accent); font-weight: 600; text-transform: uppercase; }
+  h1 { font-size: 50mm; line-height: .94; margin: 5mm 0 4mm; letter-spacing: -.02em; }
   h1 span { color: var(--accent); }
-  .tagline { font-size: 13mm; line-height: 1.35; color: #c3cddd; max-width: 660mm; font-weight: 300; }
-  .rule { height: 1px; background: var(--line); margin: 8mm 0; }
+  .tagline { font-size: 16.5mm; line-height: 1.32; color: #cdd6e4; max-width: 700mm; font-weight: 300; }
+  .rule { height: 1px; background: var(--line); margin: 10.5mm 0; }
 
-  h2 { font-size: 12.5mm; margin: 0 0 3mm; letter-spacing: .02em; }
-  .sub { font-size: 7mm; color: var(--muted); margin: 0 0 5mm; line-height: 1.45; }
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 13mm; }
+  h2 { font-size: 16mm; margin: 0 0 3mm; letter-spacing: .015em; }
+  .sub { font-size: 9.4mm; color: var(--muted); margin: 0 0 5mm; line-height: 1.4; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14mm; }
 
-  .loop { display: grid; gap: 5mm; }
-  .step { border: 1px solid var(--line); background: var(--panel); border-radius: 5mm; padding: 7.5mm 8.5mm; position: relative; }
-  .step .n { position: absolute; top: 6mm; right: 8mm; font-size: 6.5mm; color: var(--accent); font-weight: 700; }
-  .step h3 { margin: 0 0 2mm; font-size: 9mm; }
-  .step p { margin: 0; font-size: 6.4mm; line-height: 1.45; color: #b6c2d4; }
-  .arrow { text-align: center; color: var(--muted); font-size: 6mm; line-height: .35; }
+  .loop { display: grid; gap: 4mm; }
+  .step { border: 1px solid var(--line); background: var(--panel); border-radius: 5mm; padding: 8mm 8.5mm; position: relative; }
+  .step .n { position: absolute; top: 5.5mm; right: 8mm; font-size: 8mm; color: var(--accent); font-weight: 700; }
+  .step h3 { margin: 0 0 1.5mm; font-size: 11.5mm; }
+  .step p { margin: 0; font-size: 8.6mm; line-height: 1.35; color: #c2ccdb; }
 
-  table { width: 100%; border-collapse: collapse; font-size: 6.3mm; }
-  th, td { text-align: left; padding: 2.4mm 2.4mm; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 500; font-size: 5.9mm; letter-spacing: .04em; text-transform: uppercase; }
-  td.id { color: var(--accent); font-family: Consolas, monospace; font-size: 6.1mm; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 8.2mm; }
+  th, td { text-align: left; padding: 3.6mm 2.6mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 7.4mm; letter-spacing: .04em; text-transform: uppercase; }
+  td.id { color: var(--accent); font-family: Consolas, monospace; font-size: 8mm; white-space: nowrap; }
 
   .notes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
-  .note { border: 1px solid var(--line); background: var(--panel); border-radius: 5mm; padding: 6mm 7mm; }
-  .note b { display: block; font-size: 7.4mm; margin-bottom: 2mm; color: var(--text); }
-  .note span { font-size: 6.1mm; line-height: 1.45; color: #b6c2d4; display: block; }
+  .note { border: 1px solid var(--line); background: var(--panel); border-radius: 5mm; padding: 7.5mm 8mm; }
+  .note b { display: block; font-size: 10mm; margin-bottom: 2mm; color: var(--text); }
+  .note span { font-size: 8.2mm; line-height: 1.35; color: #c2ccdb; display: block; }
 
   .shots { display: grid; grid-template-columns: 1.12fr 1fr; gap: 5mm; }
   .shot { border: 1px solid var(--line); border-radius: 5mm; overflow: hidden; background: #0c1017; }
@@ -60,30 +59,27 @@
   .shot.cover img { height: 196mm; object-fit: cover; object-position: top left; }
   .shot.batch img { height: 196mm; object-fit: contain; }
   .chatrow { grid-column: 1 / -1; display: grid; grid-template-columns: 1.45fr 1fr; gap: 5mm; align-items: start; }
-  .shot.chat img { height: 110mm; object-fit: contain; background: #0c1017; }
-  .shot .cap { padding: 2.4mm 4mm; font-size: 5.9mm; color: var(--muted); border-top: 1px solid var(--line); }
+  .shot.chat img { height: 104mm; object-fit: contain; background: #0c1017; }
+  .shot .cap { padding: 2.6mm 4mm; font-size: 7.4mm; color: var(--muted); border-top: 1px solid var(--line); }
   .shot .cap b { color: var(--text); font-weight: 600; }
 
-  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; }
-  .rule-item { border-left: 2mm solid var(--accent); padding: 1.5mm 0 1.5mm 6mm; }
-  .rule-item b { font-size: 7.4mm; display: block; margin-bottom: 1.5mm; }
-  .rule-item p { margin: 0; font-size: 6.2mm; line-height: 1.45; color: #b6c2d4; }
-
-  .knobs { border: 1px solid var(--line); background: var(--panel); border-radius: 5mm; padding: 6mm 8mm; font-size: 6.6mm; line-height: 1.55; color: #b6c2d4; }
-  .knobs b { color: var(--text); }
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 7mm 9mm; }
+  .rule-item { border-left: 2.4mm solid var(--accent); padding: 1mm 0 1mm 6mm; }
+  .rule-item b { font-size: 9.6mm; display: block; margin-bottom: 1.5mm; }
+  .rule-item p { margin: 0; font-size: 8.4mm; line-height: 1.35; color: #c2ccdb; }
 
   footer { margin-top: auto; padding-top: 6mm; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: flex-end; }
-  footer .left { font-size: 6.8mm; line-height: 1.6; }
-  footer .left b { color: var(--accent); font-family: Consolas, monospace; font-size: 6.6mm; }
-  footer .right { font-size: 6mm; color: var(--muted); text-align: right; line-height: 1.6; }
+  footer .left { font-size: 8.6mm; line-height: 1.5; }
+  footer .left b { color: var(--accent); font-family: Consolas, monospace; font-size: 8.4mm; }
+  footer .right { font-size: 7.8mm; color: var(--muted); text-align: right; line-height: 1.5; }
 </style>
 </head>
 <body>
   <div class="kicker">An agent application · Hong Kong</div>
   <h1>HK Job <span>Agent</span></h1>
   <div class="tagline">
-    You say what you're after. A model picks the sites, rewrites the query for each one,
-    and throws out the jobs that don't fit. The scrapers underneath are just its hands.
+    You say what you're after. A model picks the sites, rewrites the query for each,
+    and drops what doesn't fit. The scrapers are just its hands.
   </div>
 
   <div class="rule"></div>
@@ -95,20 +91,17 @@
       <div class="loop">
         <div class="step"><div class="n">01</div>
           <h3>Plan</h3>
-          <p>Reads the goal, picks which sites to hit, and rewrites the query for each:
-             Chinese for Boss, English for JobsDB, plain technical terms for Tencent and Meituan.</p>
+          <p>Reads the goal, picks the sites, rewrites the query for each — Chinese for Boss,
+             English for JobsDB.</p>
         </div>
-        <div class="arrow">↓</div>
         <div class="step"><div class="n">02</div>
           <h3>Act</h3>
-          <p>Search, check the local database, apply, greet, or open a field note.
-             Browser work runs in one real Chrome you are already logged into.</p>
+          <p>Searches, checks the local database, applies, greets, or opens a field note.
+             Browser work runs in one real Chrome you're logged into.</p>
         </div>
-        <div class="arrow">↓</div>
         <div class="step"><div class="n">03</div>
           <h3>Judge</h3>
-          <p>Applies your salary, experience and job-age rules to whatever came back,
-             then says what it dropped and why. You can check the reasoning.</p>
+          <p>Applies your salary, experience and job-age rules, then says what it dropped and why.</p>
         </div>
       </div>
     </div>
@@ -116,24 +109,22 @@
     <div>
       <h2>Where it looks</h2>
       <div class="sub">
-        Two ways in. JobsDB and Boss have no feed we can trust, so we drive a real browser for those.
-        The other six publish their vacancies as a job feed — the same machine-readable list their own
-        careers page reads — so we read that list directly, without clicking through anything.
+        Two ways in. JobsDB and Boss have no feed we can trust, so we drive a real browser.
+        The other six publish a job feed we read directly.
       </div>
       <table>
         <tr><th>Site</th><th>Where</th><th>How we get the jobs</th></tr>
         <tr><td class="id">jobsdb</td><td>Hong Kong</td><td>Real browser · Cloudflare handed to you</td></tr>
-        <tr><td class="id">boss</td><td>Mainland</td><td>Real browser · their list endpoint, 30 a page</td></tr>
+        <tr><td class="id">boss</td><td>Mainland</td><td>Real browser · 30 a page</td></tr>
         <tr>
           <td class="id">six career sites</td>
           <td>Mainland &amp; Global</td>
-          <td>Their published job feed (JSON) · Unitree, Tencent, Meituan, Greenhouse, Ashby, Lever</td>
+          <td>Their job feed (JSON) · Unitree, Tencent, Meituan, Greenhouse, Ashby, Lever</td>
         </tr>
       </table>
-      <p class="sub" style="margin:6mm 0 0">
-        <b style="color:var(--text)">Why the mix.</b> A feed answers in under a second and either works
-        or fails loudly. The two browsers cost two or three seconds each, but when they break there is a
-        page you can look at, which is the only reason they are worth keeping.
+      <p class="sub" style="margin:5mm 0 0">
+        <b style="color:var(--text)">Why the mix.</b> A feed answers in a second and fails loudly.
+        The browsers cost two or three seconds, but when they break there is a page you can look at.
       </p>
     </div>
   </div>
@@ -141,93 +132,70 @@
   <div class="rule"></div>
 
   <h2>What it knows about each site</h2>
-  <div class="sub">
-    Three short notes, written the week each site broke something, and shipped with the app.
-    The agent opens the matching one before it touches that site.
-  </div>
+  <div class="sub">Three notes, written the week each site broke something. The agent opens one before it touches that site.</div>
   <div class="notes">
-    <div class="note"><b>Boss</b><span>Which button to press, why salaries read “-K” (the digits are a scrambled font),
-      and why the chat page freezes browser automation.</span></div>
+    <div class="note"><b>Boss</b><span>Which button to press, why salaries read “-K” (scrambled font),
+      why the chat page freezes automation.</span></div>
     <div class="note"><b>JobsDB</b><span>The five screens of the apply form, the eight answers it fills in,
-      and what to do when Cloudflare appears halfway through.</span></div>
-    <div class="note"><b>Mainland companies</b><span>How to find a company's own vacancy feed in its page source,
-      instead of scraping the rendered page. Worked through for Unitree.</span></div>
+      what Cloudflare does to it.</span></div>
+    <div class="note"><b>Mainland companies</b><span>How to find a company's own vacancy feed in its page source
+      instead of scraping HTML.</span></div>
   </div>
 
   <div class="rule"></div>
 
   <h2>What it looks like</h2>
-  <div class="sub">Screenshots from a run on this machine. The answer values in the second shot are blurred on purpose.</div>
+  <div class="sub">From a run on this machine. The answers in the second shot are blurred on purpose.</div>
   <div class="shots">
     <div class="shot cover">
       <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/poster/crop-list.png" />
-      <div class="cap"><b>Search</b> — one goal box, source chips, salary and experience filters, and the queue with Apply / Greet on every row</div>
+      <div class="cap"><b>Search</b> — one goal box, source chips, filters, and Apply / Greet on every row</div>
     </div>
     <div class="shot batch">
       <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/poster/crop-batch.png" />
-      <div class="cap"><b>Batch apply</b> — the queue, then every answer it is about to type into the form. Nothing is sent until you choose Dry run or Submit.</div>
+      <div class="cap"><b>Batch apply</b> — the queue and every answer it is about to fill in</div>
     </div>
     <div class="chatrow">
       <div class="shot chat">
         <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/poster/crop-chat.png" />
-        <div class="cap"><b>Assistant</b> — run reports, blocked sites and alerts in one thread</div>
+        <div class="cap"><b>Assistant</b> — run reports, blocked sites, alerts</div>
       </div>
       <div class="note">
-        <b>What you get told</b><span>Every run posts what it kept and what it dropped. When a site
-        wants a human it says so in the same thread, and that line also shows up as a desktop
-        notification — you do not have to sit and watch the tab.</span>
+        <b>What you get told</b><span>Every run says what it kept and what it dropped. When a site wants a human
+        it says so, and the same line becomes a desktop alert.</span>
       </div>
     </div>
   </div>
 
   <div class="rule"></div>
 
-  <h2>What a run actually costs</h2>
-  <div class="sub">Measured on this machine, not estimated.</div>
+  <h2>What a run costs</h2>
+  <div class="sub">Measured here, not estimated.</div>
   <table>
-    <tr><th style="width:30%">Run</th><th>Agent decides</th><th>One direct tool call</th></tr>
-    <tr><td>JobsDB “AI” — 30 results</td><td>4 rounds · 60 s · 10.6k tokens · 20 kept after screening</td><td>1 call · 2.8 s · about 3.5k tokens · 30 raw, unfiltered</td></tr>
-    <tr><td>Boss — Chinese query, 2 pages</td><td colspan="2">60 scraped, 53 kept, 2.7 s. It was 15 before we found their list endpoint and added a scroll fallback.</td></tr>
-    <tr><td>Batch apply — 2 jobs, dry run</td><td colspan="2">Both reached the review page in 10.5 s; the queue went from 13 down to 11.</td></tr>
-    <tr><td>Greet a job we already talked to</td><td colspan="2">2.8 s, reported “already contacted”, nothing re-sent.</td></tr>
+    <tr><th style="width:28%">Run</th><th>Agent decides</th><th>One direct tool call</th></tr>
+    <tr><td>JobsDB “AI”, 30 results</td><td>4 rounds · 60 s · 10.6k tokens · 20 kept</td><td>1 call · 2.8 s · 3.5k tokens · 30 raw</td></tr>
+    <tr><td>Boss, 2 pages</td><td colspan="2">60 scraped, 53 kept, 2.7 s — was 15 before the list endpoint and scroll fallback</td></tr>
+    <tr><td>Greet a job already chatted</td><td colspan="2">2.8 s, “already contacted”, nothing re-sent</td></tr>
   </table>
 
   <div class="rule"></div>
 
   <h2>Things it won't do</h2>
-  <div class="sub">Four rules that are part of the design, not a to-do list.</div>
   <div class="rules">
     <div class="rule-item"><b>Submit behind your back</b>
-      <p>Every batch shows the queue and the answers first. A dry run stops on the review page;
-         sending is a second, separate confirmation.</p></div>
+      <p>Every batch shows the queue and the answers first. Sending is a second confirmation.</p></div>
     <div class="rule-item"><b>Guess at an external form</b>
-      <p>If the apply link leaves JobsDB, it stops before filling anything and tells you why.
-         Every employer has a different form, and pretending otherwise breaks at the last step.</p></div>
+      <p>If the apply link leaves JobsDB it stops before filling anything, and says why.</p></div>
     <div class="rule-item"><b>Get around a wall</b>
-      <p>Cloudflare and logins get a focused browser window and a line in the assistant tab.
-         The run waits for you. It does not try to be clever about it.</p></div>
+      <p>Cloudflare and logins get a focused window and a line in the assistant tab. It waits.</p></div>
     <div class="rule-item"><b>Pick a number for you</b>
-      <p>Pages per site, salary floor, batch size, daily greetings — all yours in Settings.
-         It stops at whatever you set, and tells you what is left.</p></div>
-  </div>
-
-  <div class="rule"></div>
-
-  <div class="knobs">
-    <b>Nothing here is fixed in code.</b> The eight sites are the only constants. How many pages to read,
-    the salary and experience cut-offs, how many applications go out per batch, how many greetings a day —
-    all of that is yours. The defaults are 2 pages, no salary floor, 10 per batch and 15 greetings.
+      <p>Pages, salary floor, batch size, daily greetings are settings. Defaults: 2 / none / 10 / 15.</p></div>
   </div>
 
   <footer>
-    <div class="left">
-      <b>github.com/ansonwan123/hk-job-agent</b><br/>
-      node bin/hk-job-agent.mjs start &nbsp;·&nbsp; doctor &nbsp;·&nbsp; mcp
-    </div>
-    <div class="right">
-      Node 22+ · no dependencies · your own Chrome<br/>
-      SQLite ledger on your disk · MIT
-    </div>
+    <div class="left"><b>github.com/ansonwan123/hk-job-agent</b><br/>
+      node bin/hk-job-agent.mjs start</div>
+    <div class="right">Node 22+ · no dependencies · your own Chrome<br/>SQLite ledger · MIT</div>
   </footer>
 </body>
 </html>
