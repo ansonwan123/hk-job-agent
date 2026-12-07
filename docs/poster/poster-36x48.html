@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>HK Job Agent — 36×48 in poster</title>
+<style>
+  @page { size: 914.4mm 1219.2mm; margin: 0; }
+  * { box-sizing: border-box; }
+  :root {
+    --navy: #003262;
+    --navy-2: #1f4e79;
+    --bar: #003262;
+    --ink: #1b1b1b;
+    --muted: #555555;
+    --line: #c9d3de;
+    --wash: #eef2f6;
+    --accent: #2f6ea5;
+  }
+  html, body { margin: 0; background: #ffffff; color: var(--ink); }
+  body {
+    width: 914.4mm; height: 1219.2mm;
+    font-family: "Calibri", "Segoe UI", system-ui, sans-serif;
+    padding: 14mm 16mm 10mm;
+    display: flex; flex-direction: column; gap: 6mm;
+    font-size: 10.8mm; line-height: 1.25;
+  }
+
+  /* ---------- header ---------- */
+  .kicker { font-size: 6.4mm; letter-spacing: .22em; text-transform: uppercase; color: var(--navy); font-weight: 700; }
+  h1 { font-size: 52mm; line-height: 1.02; margin: 2mm 0 3mm; color: var(--navy); letter-spacing: -.015em; }
+  .sub { font-size: 15mm; color: var(--ink); font-weight: 400; margin: 0; }
+  .sub b { font-weight: 700; color: var(--navy); }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12mm; border-bottom: 2mm solid var(--navy); padding-bottom: 4mm; }
+  .head .right { text-align: right; font-size: 6.6mm; color: var(--muted); line-height: 1.45; }
+  .head .right b { color: var(--navy); }
+
+  /* ---------- section chrome, straight from the template ---------- */
+  .bar {
+    background: var(--bar); color: #fff;
+    font-size: 13.6mm; font-weight: 700; line-height: 1;
+    padding: 5mm 6mm 5.4mm; border-radius: 0;
+  }
+  section { break-inside: avoid; margin-bottom: 5mm; }
+  section .body { padding-top: 3.4mm; }
+  p { margin: 0 0 2.2mm; }
+  p:last-child { margin-bottom: 0; }
+  ul, ol { margin: 0 0 2mm; padding-left: 5.5mm; }
+  li { margin-bottom: 1.4mm; }
+  .small { font-size: 7.2mm; color: var(--muted); line-height: 1.3; }
+
+  /* ---------- columns ---------- */
+  .main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9mm; flex: 1; min-height: 0; }
+  .col { display: flex; flex-direction: column; justify-content: space-between; }
+
+  /* ---------- mini components ---------- */
+  .callout { border-left: 2mm solid var(--navy); background: var(--wash); padding: 2.6mm 3.4mm; font-size: 7.6mm; }
+  .frow { display: grid; grid-template-columns: 34mm 1fr 30mm; gap: 2.4mm; align-items: center; font-size: 6.8mm; margin-bottom: 1.8mm; }
+  .fbar { display: flex; height: 6.6mm; background: var(--wash); border: 1px solid var(--line); }
+  .fbar i { display: block; height: 100%; background: var(--navy); }
+  .fbar i.soft { background: #9fbdd8; }
+  .fv { text-align: right; font-weight: 700; white-space: nowrap; }
+  .ctitle { font-size: 6.4mm; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; margin: 1mm 0 1.2mm; }
+  .crow { display: grid; grid-template-columns: 34mm 1fr 26mm; gap: 2.4mm; align-items: center; font-size: 6.8mm; margin-bottom: 1.4mm; }
+  .ct { display: flex; height: 6.2mm; background: var(--wash); border: 1px solid var(--line); }
+  .ct i { display: block; height: 100%; background: var(--accent); }
+  .cv { text-align: right; font-weight: 700; white-space: nowrap; }
+
+  .diagram { border: 1px solid var(--line); background: #fbfcfd; padding: 5mm 6mm; display: flex; flex-direction: column; gap: 3mm; }
+  .rowlab { font-size: 6.2mm; letter-spacing: .14em; text-transform: uppercase; color: var(--navy); font-weight: 700; }
+  .boxes { display: grid; gap: 3mm; }
+  .b { border: 1px solid var(--line); background: #fff; padding: 2.6mm 3.4mm; font-size: 7mm; line-height: 1.22; }
+  .b b { display: block; font-size: 7.8mm; color: var(--navy); }
+  .four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sources { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2.2mm; }
+  .src { border: 1px solid var(--line); padding: 1.8mm 2mm; text-align: center; font-size: 6.8mm; background: #fff; }
+  .src.hk { border-color: var(--navy); color: var(--navy); font-weight: 700; background: #eef3f8; }
+  .arrowline { text-align: center; color: var(--muted); font-size: 6mm; letter-spacing: .12em; }
+  .note { font-size: 6.4mm; color: var(--muted); }
+
+  /* ---------- numbers band ---------- */
+  .band { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--navy); color: #fff; }
+  .band div { padding: 5mm 6mm; border-right: 1px solid rgba(255,255,255,.18); }
+  .band div:last-child { border-right: 0; }
+  .band .v { font-size: 15mm; font-weight: 700; line-height: 1; }
+  .band .k { font-size: 6.2mm; color: #cfe0ef; margin-top: 1.4mm; line-height: 1.25; }
+
+
+  .shotrow { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 6mm; }
+  .shot { border: 1px solid var(--line); }
+  .shot img { width: 100%; height: 196mm; object-fit: cover; object-position: top left; display: block; }
+  .shot:nth-child(2) img { object-fit: contain; background: #0c1017; }
+  .shot:nth-child(3) img { height: 196mm; object-fit: cover; object-position: left top; background: #0c1017; }
+  .shot .cap { padding: 2.4mm 3.4mm; font-size: 6.8mm; color: var(--muted); border-top: 1px solid var(--line); }
+  .shot .cap b { color: var(--navy); }
+  .shots .body { padding-top: 3.4mm; }
+  footer { display: flex; justify-content: space-between; gap: 10mm; font-size: 6mm; color: var(--muted); border-top: 1px solid var(--line); padding-top: 3mm; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <div class="kicker">Agentic AI for Business &amp; Fintech · Group project · Poster session 2026</div>
+      <h1>HK Job Agent</h1>
+      <div class="sub">An agent application for job hunting — <b>the model decides, the tools act</b></div>
+    </div>
+    <div class="right">
+      <b>github.com/ansonwan123/hk-job-agent</b><br/>
+      MIT · Node 22.5+ · local SQLite · your own Chrome
+    </div>
+  </div>
+
+  <div class="diagram">
+    <div class="rowlab">01 / What the user does</div>
+    <div class="boxes four">
+      <div class="b"><b>Say what you want</b>one sentence, any language</div>
+      <div class="b"><b>Read the shortlist</b>what was kept, and why</div>
+      <div class="b"><b>Check the answers</b>the exact claims before sending</div>
+      <div class="b"><b>Watch the record</b>every attempt, one local file</div>
+    </div>
+    <div class="rowlab">02 / What the model decides</div>
+    <div class="boxes three">
+      <div class="b"><b>Which sources</b>never a source the user did not pick</div>
+      <div class="b"><b>Which words</b>Chinese for Boss, English for JobsDB</div>
+      <div class="b"><b>What to keep</b>salary, experience, title, skill rules</div>
+    </div>
+    <div class="rowlab">03 / What the tools do</div>
+    <div class="sources">
+      <div class="src hk">JobsDB</div><div class="src hk">Boss</div><div class="src">Unitree</div><div class="src">Tencent</div>
+      <div class="src">Meituan</div><div class="src">Greenhouse</div><div class="src">Ashby</div><div class="src">Lever</div>
+    </div>
+    <div class="note">Two sources need a real browser and your own login. The other six publish a job feed we read directly. Everything stays on this machine.</div>
+  </div>
+
+  <div class="main">
+    <div class="col">
+      <section>
+        <div class="bar">The job we set out to do</div>
+        <div class="body">
+          <p>Finding work across Hong Kong, the mainland and global employers means eight different sites, two languages and eight different flows. Applying is worse: the same facts re-entered per site, and no reliable memory of what was already sent.</p>
+          <p>The first version was a set of adapters: request in, listings out. It worked until a site changed, until a query needed translating, or until someone asked <i>“why did you drop that one?”</i></p>
+        </div>
+      </section>
+
+      <section>
+        <div class="bar">Why a scraper was not enough</div>
+        <div class="body">
+          <p>A scraper answers one question: give me the listings for these words. It cannot translate “AI engineer” into the words each site uses, cannot decide which sources are worth the time, and cannot explain a decision. When a site changes, it breaks silently.</p>
+          <p>Three things had to move into a model: <b>which sources</b>, <b>which words per source</b>, and <b>which results to keep</b>.</p>
+        </div>
+      </section>
+
+      <section>
+        <div class="bar">What we built</div>
+        <div class="body">
+          <ul>
+            <li><b>One interface, eight sources.</b> JobsDB and Boss through a real browser; the other six through their published job feed.</li>
+            <li><b>An agent in the middle.</b> It plans, calls tools, retries with new words, and returns a checkable answer.</li>
+            <li><b>Two executors.</b> Apply on JobsDB, greet on Boss. Nothing else is automated.</li>
+            <li><b>One local record.</b> A SQLite ledger that blocks duplicates.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <div class="bar">One run, end to end</div>
+        <div class="body">
+          <div class="callout">“AI roles in Hong Kong, not sales.”</div>
+          <p><b>PLAN</b> — JobsDB “AI engineer”, Boss “大模型 算法”.</p>
+          <div>
+            <div class="frow"><span>JobsDB</span><span class="fbar"><i style="width:33%"></i><i class="soft" style="width:17%"></i></span><span class="fv">30 → 20</span></div>
+            <div class="frow"><span>Boss</span><span class="fbar"><i style="width:88%"></i><i class="soft" style="width:12%"></i></span><span class="fv">60 → 53</span></div>
+            <div class="note">solid = kept after the rules · pale = dropped</div>
+          </div>
+          <p style="margin-top:2mm"><b>REVIEW</b> — answer sheet first. A dry run stops on the review page.</p>
+        </div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section>
+        <div class="bar">Inside the loop</div>
+        <div class="body">
+          <p>The model chooses sources, words and shortlist. It never invents a posting: every item has to come back from a tool.</p>
+          <p><b>search_jobs</b> — search one source; retry with new words.</p>
+          <p><b>saved_jobs</b> — query the local store without a network request.</p>
+          <p><b>read_skill</b> — load a site playbook before searching.</p>
+          <p><b>apply / greet</b> — run one executor; the attempt is logged either way.</p>
+          <p class="small">Eight rounds maximum, 45 s per call. The user's own settings are passed in as data, so the agent and a direct call behave the same.</p>
+          <div class="callout" style="margin-top:2mm">Ends with <b>{"keep": […], "note": "dropped 6 senior roles"}</b> — checkable, not prose.</div>
+        </div>
+      </section>
+
+      <section>
+        <div class="bar">Applying without losing control</div>
+        <div class="body">
+          <ul>
+            <li><b>Answers first.</b> Before any send, the batch shows the queue and the exact answers it will type.</li>
+            <li><b>Dry run by default.</b> It fills the form and stops on the review page.</li>
+            <li><b>External links are skipped.</b> Nothing is filled, and the user is told why.</li>
+            <li><b>Walls are handed over.</b> Cloudflare and logins wait for a human.</li>
+            <li><b>A stop button.</b> It aborts the model mid-thought and keeps what was found.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <div class="bar">The ledger stops the second application</div>
+        <div class="body">
+          <p>Each job is fingerprinted from company, title and location. One row per attempt: mode, status, page reached, answers used, screenshot, error.</p>
+          <p>The latest row decides. If it says submitted, or the site says “you already applied”, the next attempt is refused — and the job drops out of the batch queue.</p>
+        </div>
+      </section>
+
+      <section>
+        <div class="bar">Site knowledge lives in text files</div>
+        <div class="body">
+          <p>Each site has traps no model knows by default. They live in markdown playbooks the agent reads on demand — editable without retraining.</p>
+          <p><b>boss-zhipin-jobs</b> — which button starts a chat, why salaries read “-K”, why the chat page freezes evaluation.</p>
+          <p><b>jobsdb-apply</b> — the funnel screen by screen, the answer table, Cloudflare.</p>
+          <p><b>cn-company-careers</b> — finding a company's own job feed instead of scraping HTML.</p>
+        </div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section>
+        <div class="bar">What we measured</div>
+        <div class="body">
+          <div class="ctitle">wall clock</div>
+          <div class="crow"><span>one tool call</span><span class="ct"><i style="width:4.7%"></i></span><span class="cv">2.8 s</span></div>
+          <div class="crow"><span>agent, 4 rounds</span><span class="ct"><i style="width:100%"></i></span><span class="cv">60 s</span></div>
+          <div class="ctitle">tokens</div>
+          <div class="crow"><span>one tool call</span><span class="ct"><i style="width:33%"></i></span><span class="cv">3.5k</span></div>
+          <div class="crow"><span>agent</span><span class="ct"><i style="width:100%"></i></span><span class="cv">10.6k</span></div>
+          <div class="ctitle">tokens per kept job</div>
+          <div class="crow"><span>one tool call</span><span class="ct"><i style="width:20%"></i></span><span class="cv">117</span></div>
+          <div class="crow"><span>agent</span><span class="ct"><i style="width:100%"></i></span><span class="cv">589</span></div>
+          <p class="small">About 21× the wall clock and 5× the tokens per job. It buys source choice, translation, screening and a record.</p>
+        </div>
+      </section>
+
+      <section>
+        <div class="bar">What does not work yet</div>
+        <div class="body">
+          <ul>
+            <li>CTgoodjobs has no working adapter; it is a placeholder that reports an error.</li>
+            <li>Only JobsDB can be applied to. Boss can be greeted; the other six are discovery only.</li>
+            <li>Cross-language duplicates (AI Engineer vs AI 工程师) are not merged.</li>
+            <li>Profile and answers are hand-configured.</li>
+            <li>A human is still required for Cloudflare and logins.</li>
+            <li>No user study. Every number is an engineering signal from single-machine runs.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <div class="bar">Decisions that shaped it</div>
+        <div class="body">
+          <ul>
+            <li><b>Agent, not pipeline.</b> Adapters became tools the model chooses between.</li>
+            <li><b>Skills as data.</b> A broken site is an edit, not a release.</li>
+            <li><b>Chat and notifications.</b> A fourth screen says what finished and what is blocked; the same line becomes a desktop alert.</li>
+            <li><b>Skip external.</b> Not attempted, recorded, explained.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <div class="bar">Running it</div>
+        <div class="body">
+          <p>A single Node process, no dependencies, your own Chrome. The same binary exposes an MCP bridge, so another agent can drive the tool instead of the built-in model.</p>
+          <div class="callout">node bin/hk-job-agent.mjs start · doctor · mcp</div>
+          <p class="small" style="margin-top:2mm">Built in one development session: adapters, agent loop, executors, ledger, assistant tab, packaging.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <section class="shots">
+    <div class="bar">What it looks like</div>
+    <div class="body">
+      <div class="shotrow">
+        <div class="shot"><img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/poster/crop-list.png" /><div class="cap"><b>Search</b> — one goal box, source chips, filters, Apply / Greet on every row</div></div>
+        <div class="shot"><img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/poster/crop-batch.png" /><div class="cap"><b>Batch apply</b> — the queue and every answer it is about to fill in</div></div>
+        <div class="shot"><img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/poster/crop-chat.png" /><div class="cap"><b>Assistant</b> — run reports, blocked sites, desktop alerts</div></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="band">
+    <div><div class="v">30 → 20</div><div class="k">kept, JobsDB one page · 4 rounds · 60 s · 10.6k tokens</div></div>
+    <div><div class="v">60 → 53</div><div class="k">kept, Boss two pages · 2.7 s · Chinese query</div></div>
+    <div><div class="v">10.5 s</div><div class="k">two-job dry run · both reached review</div></div>
+    <div><div class="v">2.8 s</div><div class="k">duplicate refused · nothing re-sent</div></div>
+    <div><div class="v">8</div><div class="k">sources · 2 browser · 6 feeds</div></div>
+  </div>
+
+  <footer>
+    <div>Measurements: single-machine instrumented runs, November 2026.</div>
+    <div>No user study was run. No external data is cited.</div>
+  </footer>
+</body>
+</html>
