@@ -21,7 +21,7 @@
     font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
     padding: 26mm 34mm 20mm;
     display: flex; flex-direction: column; gap: 7mm;
-    font-size: 9.9mm; line-height: 1.25;
+    font-size: 10.3mm; line-height: 1.24;
   }
   .kicker { font-size: 6.2mm; letter-spacing: .26em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
   h1 { font-size: 42mm; line-height: .92; margin: 3mm 0 2mm; letter-spacing: -.02em; }
@@ -33,7 +33,7 @@
   .head .right b { color: var(--ink); font-size: 7.2mm; }
   .meta { font-size: 7.2mm; color: var(--muted); }
 
-  .strip { display: grid; grid-template-columns: 2.35fr 1fr; gap: 7mm; }
+  .strip { display: block; }
   .diagram { border: 1px solid var(--line); background: var(--panel); border-radius: 4mm; padding: 6mm 7mm; display: flex; flex-direction: column; gap: 4mm; }
   .rowlab { font-size: 6.2mm; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
   .boxes { display: grid; gap: 3.5mm; }
@@ -41,27 +41,23 @@
   .b b { display: block; font-size: 8.1mm; }
   .b span { color: var(--muted); }
   .b.accent { border-color: var(--accent); background: #e9f1fa; }
-  .four { grid-template-columns: repeat(4, 1fr); }
-  .three { grid-template-columns: repeat(3, 1fr); }
-  .sources { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.6mm; }
+  .four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sources { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2.6mm; }
   .src { border: 1px solid var(--line); border-radius: 2mm; padding: 2.2mm 2.4mm; text-align: center; background: var(--panel); font-size: 7.4mm; display: flex; align-items: center; justify-content: center; }
   .src.hk { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   .note { font-size: 6.4mm; color: var(--muted); }
   .arrowline { text-align: center; color: var(--muted); font-size: 6.4mm; letter-spacing: .18em; }
 
-  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
-  .stat { border: 1px solid var(--line); background: var(--panel); border-radius: 3mm; padding: 4mm; }
-  .stat .v { font-size: 20mm; font-weight: 700; line-height: 1; letter-spacing: -.02em; }
-  .stat .k { font-size: 6.2mm; color: var(--muted); margin-top: 1.5mm; line-height: 1.25; }
-  .stat.hot .v { color: var(--accent); }
 
-  .main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8mm; flex: 1; min-height: 0; }
-  .col { display: flex; flex-direction: column; gap: 5mm; }
-  section { break-inside: avoid; }
+  .main { column-count: 3; column-gap: 8mm; flex: 1; min-height: 0; }
+  .col { display: contents; }
+  section { break-inside: avoid; margin-bottom: 5mm; }
   h2 { font-size: 11.6mm; margin: 0 0 2mm; line-height: 1.1; }
   h2 .n { color: var(--accent); font-weight: 700; margin-right: 2mm; }
   p { margin: 0 0 2mm; }
   p:last-child { margin-bottom: 0; }
+  .pull { font-size: 10.6mm; font-style: italic; line-height: 1.3; border-top: 1.4mm solid var(--accent); padding-top: 3mm; margin: 0; }
   .small { font-size: 7.8mm; color: var(--muted); line-height: 1.3; }
 
   table { width: 100%; border-collapse: collapse; font-size: 8.4mm; }
@@ -91,7 +87,6 @@
       <div class="kicker">Agentic AI for Business &amp; Fintech · Group project · Poster session 2026</div>
       <h1>HK Job Agent</h1>
       <div class="sub">An agent application for job hunting — <b>the model decides, the tools act</b></div>
-      <div class="meta">Team Member 1 · Team Member 2 · Team Member 3 · Team Member 4 &nbsp;|&nbsp; MSc Programme · University · Hong Kong &nbsp;|&nbsp; December 2026</div>
     </div>
     <div class="right">
       <b>github.com/ansonwan123/hk-job-agent</b><br/>
@@ -130,14 +125,6 @@
       <div class="note">Two sources need a real browser and your own login. The other six publish a job feed we read directly. Everything stays on this machine.</div>
     </div>
 
-    <div class="stats">
-      <div class="stat hot"><div class="v">8</div><div class="k">job sources<br/>2 browser · 6 feeds</div></div>
-      <div class="stat"><div class="v">3</div><div class="k">site playbooks<br/>read at runtime</div></div>
-      <div class="stat"><div class="v">8</div><div class="k">tool rounds<br/>per goal</div></div>
-      <div class="stat"><div class="v">10</div><div class="k">applies per batch<br/>dry run by default</div></div>
-      <div class="stat"><div class="v">15</div><div class="k">Boss greetings<br/>per day</div></div>
-      <div class="stat"><div class="v">0</div><div class="k">external forms<br/>attempted</div></div>
-    </div>
   </div>
 
   <div class="main">
@@ -207,27 +194,16 @@
       </section>
 
       <section>
-        <h2><span class="n">10</span>What does not work yet</h2>
-        <ul>
-          <li>CTgoodjobs has no working adapter; it is a placeholder that reports an error rather than pretending.</li>
-          <li>Only JobsDB can be applied to. Boss can be greeted; the other six are discovery only.</li>
-          <li>Cross-language duplicates (AI Engineer vs AI 工程师) are not merged.</li>
-          <li>Profile and answers are hand-configured, not generated per user.</li>
-          <li>A human is still required for Cloudflare and logins.</li>
-          <li>No user study. Every number here is an engineering signal from single-machine runs, not a claim about outcomes.</li>
-        </ul>
-      </section>
-    </div>
-
-    <div class="col">
-      <section>
         <h2><span class="n">08</span>Site knowledge lives in text files</h2>
-        <p>Each site has traps that no model knows by default. We wrote them down as markdown playbooks the agent reads when it needs them — inspectable and editable without retraining anything.</p>
+        <p>Each site has traps no model knows by default. We wrote them into markdown playbooks the agent reads on demand — editable without retraining: when a site changes, a human edits a file.</p>
         <p><b>boss-zhipin-jobs</b> — which button starts a chat, why salaries read “-K” (the digits are a scrambled font), and why the chat page freezes page evaluation.</p>
         <p><b>jobsdb-apply</b> — the apply funnel screen by screen, the answer table, and what to do when Cloudflare appears halfway through.</p>
         <p><b>cn-company-careers</b> — how to find a company's own job feed in its page source instead of scraping rendered HTML.</p>
-        <p class="small" style="margin-top:2mm">When a site changes, a human edits a text file. The model stays the same.</p>
       </section>
+
+    </div>
+
+    <div class="col">
 
       <section>
         <h2><span class="n">09</span>What we measured</h2>
@@ -240,6 +216,18 @@
           <tr><td>Duplicate</td><td>2.8 s, refused, nothing re-sent</td></tr>
         </table>
         <p class="small" style="margin-top:2mm">The agent costs more time and tokens than a direct call. What it buys is source choice, translation, screening and a record.</p>
+      </section>
+
+      <section>
+        <h2><span class="n">10</span>What does not work yet</h2>
+        <ul>
+          <li>CTgoodjobs has no working adapter; it is a placeholder that reports an error rather than pretending.</li>
+          <li>Only JobsDB can be applied to. Boss can be greeted; the other six are discovery only.</li>
+          <li>Cross-language duplicates (AI Engineer vs AI 工程师) are not merged.</li>
+          <li>Profile and answers are hand-configured, not generated per user.</li>
+          <li>A human is still required for Cloudflare and logins.</li>
+          <li>No user study. Every number here is an engineering signal from single-machine runs, not a claim about outcomes.</li>
+        </ul>
       </section>
 
 
@@ -258,6 +246,10 @@
         <p>A single Node process, no dependencies, and your own Chrome. The same binary exposes an MCP bridge, so another agent can drive the tool instead of the built-in model.</p>
         <div class="callout">node bin/hk-job-agent.mjs start &nbsp;·&nbsp; doctor &nbsp;·&nbsp; mcp</div>
       </section>
+
+      <section>
+        <p class="pull">“An agent application, not a hard-coded search. The model decides what to look for and what to keep; the tools only execute.”</p>
+      </section>
     </div>
   </div>
 
@@ -269,14 +261,6 @@
     <div><div class="v">8</div><div class="k">sources in one interface<br/>2 browser · 6 feeds</div></div>
   </div>
 
-  <div class="quote">
-    <p>“An agent application, not a hard-coded search. The model decides what to look for and what to keep; the tools only execute.”</p>
-    <div class="right">
-      <b>Run the prototype</b><br/>
-      node bin/hk-job-agent.mjs start<br/>
-      … doctor · mcp
-    </div>
-  </div>
 
   <footer>
     <div>Built during a single development session: adapters, agent loop, executors, ledger, assistant tab, packaging. Measurements are from that machine, November 2026.</div>
