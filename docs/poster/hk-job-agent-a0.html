@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>HK Job Agent — A0 Poster</title>
+<style>
+  @page { size: 841mm 1189mm; margin: 0; }
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #0a0d13;
+    --panel: #111722;
+    --line: #222c3d;
+    --text: #e7ecf5;
+    --muted: #8b97ad;
+    --accent: #6ea8ff;
+    --good: #6ee7b7;
+    --warn: #f0c674;
+  }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body {
+    width: 841mm; height: 1189mm;
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    padding: 30mm 42mm 26mm;
+    display: flex; flex-direction: column;
+    background:
+      radial-gradient(1200mm 700mm at 15% -10%, #16233a 0%, rgba(10,13,19,0) 60%),
+      radial-gradient(900mm 600mm at 100% 10%, #14202f 0%, rgba(10,13,19,0) 55%),
+      var(--bg);
+  }
+  .kicker { font-size: 11mm; letter-spacing: .32em; color: var(--accent); font-weight: 600; text-transform: uppercase; }
+  h1 { font-size: 44mm; line-height: .96; margin: 6mm 0 6mm; letter-spacing: -.02em; }
+  h1 span { color: var(--accent); }
+  .tagline { font-size: 14.5mm; line-height: 1.35; color: #c3cddd; max-width: 640mm; font-weight: 300; }
+  .tagline b { color: var(--text); font-weight: 600; }
+  .rule { height: 1px; background: var(--line); margin: 11mm 0; }
+
+  h2 { font-size: 13.5mm; margin: 0 0 5mm; letter-spacing: .02em; }
+  h2 small { display: block; font-size: 8mm; color: var(--muted); font-weight: 400; letter-spacing: .06em; margin-top: 3mm; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 13mm; }
+
+  .loop { display: grid; gap: 6mm; }
+  .step { border: 1px solid var(--line); background: var(--panel); border-radius: 6mm; padding: 8mm 9.5mm; position: relative; }
+  .step .n { position: absolute; top: 7mm; right: 9mm; font-size: 7mm; color: var(--accent); font-weight: 700; }
+  .step h3 { margin: 0 0 2.5mm; font-size: 10mm; }
+  .step p { margin: 0; font-size: 7mm; line-height: 1.5; color: #b6c2d4; }
+  .arrow { text-align: center; color: var(--muted); font-size: 9mm; line-height: .6; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 6.9mm; }
+  th, td { text-align: left; padding: 3.2mm 2.8mm; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 6.8mm; letter-spacing: .04em; text-transform: uppercase; }
+  td.id { color: var(--accent); font-family: Consolas, monospace; font-size: 7mm; }
+  .pill { display: inline-block; padding: 1mm 3mm; border-radius: 99mm; border: 1px solid var(--line); font-size: 6.2mm; color: var(--muted); }
+
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+  .shot { border: 1px solid var(--line); border-radius: 6mm; overflow: hidden; background: #0c1017; }
+  .shot img { width: 100%; height: 84mm; object-fit: cover; object-position: top center; display: block; }
+  .shot .cap { padding: 3mm 4.5mm; font-size: 6.2mm; color: var(--muted); border-top: 1px solid var(--line); }
+  .shot .cap b { color: var(--text); font-weight: 600; }
+
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6mm; margin-top: 2mm; }
+  .stat { border: 1px solid var(--line); background: var(--panel); border-radius: 5mm; padding: 8mm 5mm; text-align: center; }
+  .stat .v { font-size: 19mm; font-weight: 700; letter-spacing: -.02em; }
+  .stat .k { font-size: 6.2mm; color: var(--muted); margin-top: 2mm; line-height: 1.3; }
+  .stat.good .v { color: var(--good); }
+  .stat.warn .v { color: var(--warn); }
+
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; }
+  .rule-item { border-left: 2mm solid var(--accent); padding: 2mm 0 2mm 7mm; }
+  .rule-item b { font-size: 8.2mm; display: block; margin-bottom: 2mm; }
+  .rule-item p { margin: 0; font-size: 6.9mm; line-height: 1.5; color: #b6c2d4; }
+
+  footer { margin-top: auto; padding-top: 8mm; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: flex-end; }
+  footer .left { font-size: 7.4mm; line-height: 1.6; }
+  footer .left b { color: var(--accent); font-family: Consolas, monospace; font-size: 7.4mm; }
+  footer .right { font-size: 6.6mm; color: var(--muted); text-align: right; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <div class="kicker">Agent Application · Hong Kong</div>
+  <h1>HK Job <span>Agent</span></h1>
+  <div class="tagline">
+    A model sits in the middle. It decides which sites to search, in which language,
+    and <b>which results are worth keeping</b>. The adapters are its hands, not the product.
+  </div>
+
+  <div class="rule"></div>
+
+  <div class="cols">
+    <div>
+      <h2>The loop<small>每一次搜索都走这三步，不是写死的流程</small></h2>
+      <div class="loop">
+        <div class="step"><div class="n">01</div>
+          <h3>Plan</h3>
+          <p>The agent reads the goal, picks sources, and translates the query per site
+             (中文 for Boss, English for JobsDB, 技术词 only for 腾讯 / 美团).</p>
+        </div>
+        <div class="arrow">↓</div>
+        <div class="step"><div class="n">02</div>
+          <h3>Act</h3>
+          <p>Tools: search_jobs · saved_jobs · apply_all · contact_all · read_skill.
+             Browser work goes through one real Chrome over CDP, with the user's own logins.</p>
+        </div>
+        <div class="arrow">↓</div>
+        <div class="step"><div class="n">03</div>
+          <h3>Judge</h3>
+          <p>Salary, experience, job age and title rules are applied to what came back.
+             The agent states what it dropped and why — the run is auditable.</p>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h2>Sources<small>8 个来源，语言和抓取方式各不相同</small></h2>
+      <table>
+        <tr><th>Source</th><th>How</th><th>Note</th></tr>
+        <tr><td class="id">jobsdb</td><td>Chrome / CDP</td><td>HK · Cloudflare hand-off</td></tr>
+        <tr><td class="id">boss</td><td>Chrome / CDP</td><td>CN · JSON API 30/page</td></tr>
+        <tr><td class="id">ctgoodjobs</td><td>Chrome / CDP</td><td>HK</td></tr>
+        <tr><td class="id">unitree</td><td>public JSON</td><td>CN · 26 roles</td></tr>
+        <tr><td class="id">tencent</td><td>public JSON</td><td>CN</td></tr>
+        <tr><td class="id">meituan</td><td>public JSON</td><td>CN</td></tr>
+        <tr><td class="id">greenhouse</td><td>public JSON</td><td>Global</td></tr>
+        <tr><td class="id">ashby · lever</td><td>public JSON</td><td>Global</td></tr>
+      </table>
+
+      <h2 style="margin-top:16mm">Skills, shipped with the app<small>知识随包分发，换台机器也在</small></h2>
+      <table>
+        <tr><td class="id">boss-zhipin-jobs</td><td>selectors · font-obfuscated salary · chat page caveats</td></tr>
+        <tr><td class="id">jobsdb-apply</td><td>apply funnel · answer sheet · Cloudflare hand-off</td></tr>
+        <tr><td class="id">cn-company-careers</td><td>how to find a company's job API</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="rule"></div>
+
+  <h2>What it looks like<small>真实运行截图</small></h2>
+  <div class="shots">
+    <div class="shot">
+      <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/job-radar/ui-proto-search.png" />
+      <div class="cap"><b>Search</b> — one goal box, 8 source chips, salary / experience filters</div>
+    </div>
+    <div class="shot">
+      <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/job-radar/ui-proto-batch-modal.png" />
+      <div class="cap"><b>Batch apply</b> — queue + the exact answer sheet before anything is sent</div>
+    </div>
+    <div class="shot">
+      <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/job-radar/ui-proto-chat2.png" />
+      <div class="cap"><b>Assistant</b> — run summaries, Cloudflare walls, desktop alerts</div>
+    </div>
+    <div class="shot">
+      <img src="file:///C:/Users/info/HKDC-AI-202508-main/artifacts/job-radar/ui-proto-modal.png" />
+      <div class="cap"><b>Single apply</b> — answers shown, dry run vs submit</div>
+    </div>
+  </div>
+
+  <div class="rule"></div>
+
+  <h2>Measured, not claimed<small>同一批适配器，两种驱动方式</small></h2>
+  <table>
+    <tr><th style="width:32%">Run</th><th>Agent decides</th><th>One direct tool call</th></tr>
+    <tr><td>JobsDB "AI" — 30 results</td><td>4 rounds · 60 s · 10.6k tokens · 20 kept after screening</td><td>1 call · 2.8 s · ~3.5k tokens · 30 raw, unfiltered</td></tr>
+    <tr><td>Boss "大模型" — 2 pages</td><td colspan="2">60 raw / 53 kept in 2.7 s (was 15 before the JSON API + scroll fallback)</td></tr>
+    <tr><td>Batch apply — 2 jobs, dry run</td><td colspan="2">2/2 reached the review page in 10.5 s; remaining 13 → 11</td></tr>
+    <tr><td>Greet — job already chatted</td><td colspan="2">2.8 s, state already-contacted, nothing re-sent</td></tr>
+  </table>
+
+  <div class="rule"></div>
+
+  <h2>Rules the tool refuses to break<small>这几条是设计约束，不是待办</small></h2>
+  <div class="rules">
+    <div class="rule-item"><b>Never submit silently</b>
+      <p>Every batch opens the answer sheet first. Dry run stops on the review page;
+         submit is a separate confirmation.</p></div>
+    <div class="rule-item"><b>External sites are skipped</b>
+      <p>If the apply link leaves JobsDB, nothing is filled and the user is told:
+         every employer has its own flow, so success cannot be promised.</p></div>
+    <div class="rule-item"><b>Humans keep the walls</b>
+      <p>Cloudflare and logins are handed to the user with the browser focused,
+         the run waits, and the assistant tab says what is blocking.</p></div>
+    <div class="rule-item"><b>Caps everywhere</b>
+      <p>10 applies per batch, 15 Boss greetings per day, one run at a time,
+         and a stop button that aborts the model mid-thought.</p></div>
+  </div>
+
+  <div class="rule"></div>
+
+  <div class="stats">
+    <div class="stat"><div class="v">8</div><div class="k">sources<br/>one interface</div></div>
+    <div class="stat good"><div class="v">30</div><div class="k">JobsDB / Boss<br/>results per page</div></div>
+    <div class="stat"><div class="v">10</div><div class="k">applies<br/>per batch</div></div>
+    <div class="stat warn"><div class="v">15</div><div class="k">Boss greetings<br/>per day</div></div>
+    <div class="stat good"><div class="v">0</div><div class="k">external forms<br/>attempted</div></div>
+  </div>
+
+  <footer>
+    <div class="left">
+      <b>github.com/ansonwan123/hk-job-agent</b><br/>
+      node bin/hk-job-agent.mjs start &nbsp;·&nbsp; doctor &nbsp;·&nbsp; mcp
+    </div>
+    <div class="right">
+      Agent application · Node 22+ · zero dependencies<br/>
+      CDP over your own Chrome · SQLite ledger · MIT
+    </div>
+  </footer>
+</body>
+</html>
