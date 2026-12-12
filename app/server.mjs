@@ -452,25 +452,59 @@ async function serveStatic(res, rel) {
 
 // ------------------------------------------------------------------- searching
 
-let searching = false;
-let applying = false;
-let contacting = false;
-let agentRunning = false;
+/**
+ * Every job that drives Chrome is a RUN with its own tab scope.
+ *
+ * Why: two jobs on the same site used to share whichever tab was already on
+ * hk.jobsdb.com, so a search could navigate away from a half-filled
+ * application. Scope fixes that; the caps below are the measured ceiling
+ * (JobsDB: 8 concurrent searches clean, 4 keeps per-worker latency flat,
+ * 16+ starts returning empty shells).
+ */
+const RUNS = new Map();
+let RUN_SEQ = 0;
+const RUN_CAP = { search: 4, agent: 1, apply: 1, contact: 1 };
 
-const runCtl = { ac: null };
-const beginRun = () => {
-  const ac = new AbortController();
-  runCtl.ac = ac;
-  return ac;
-};
-const endRun = (ac) => {
-  if (runCtl.ac === ac) runCtl.ac = null;
-};
+const pubRun = (r) => ({
+  id: r.id,
+  kind: r.kind,
+  label: r.label,
+  startedAt: r.startedAt,
+  status: r.status,
+  ms: r.endedAt ? r.endedAt - r.startedAt : Date.now() - r.startedAt,
+});
+
+function beginRun(kind, label) {
+  const active = [...RUNS.values()].filter((r) => r.status === 'running' && r.kind === kind);
+  const cap = RUN_CAP[kind] || 1;
+  if (active.length >= cap) {
+    return { error: `${kind} busy (${active.length}/${cap}): ${active.map((r) => r.label).join(', ')}` };
+  }
+  const id = `r${++RUN_SEQ}`;
+  const ctl = new AbortController();
+  const run = { id, kind, label, startedAt: Date.now(), status: 'running', ctl, cdp: cdp.scope(`run-${id}`) };
+  RUNS.set(id, run);
+  return { run, signal: ctl.signal };
+}
+
+async function endRun(run, status = 'done') {
+  run.status = status;
+  run.endedAt = Date.now();
+  try {
+    await run.cdp.closeAll();
+  } catch {
+    /* tab already gone */
+  }
+  const finished = [...RUNS.values()].filter((r) => r.status !== 'running');
+  while (finished.length > 20) RUNS.delete(finished.shift().id);
+}
+
+const runningRuns = () => [...RUNS.values()].filter((r) => r.status === 'running');
 
 const browserProfileDir = () =>
   process.env.JOB_RADAR_PROFILE || APP_CONFIG.browser?.profileDir || join(DATA, 'chrome-profile');
 
-async function runSearch(query, picked, signal = null, overrides = {}) {
+async function runSearch(query, picked, signal = null, overrides = {}, engine = cdp) {
   const q = String(query || '').trim();
   const baseCfg = mergedSettings();
   const cfg = {
@@ -518,7 +552,7 @@ async function runSearch(query, picked, signal = null, overrides = {}) {
         withTimeout(
           a.search(q, {
             limit,
-            cdp,
+            cdp: engine,
             settings: cfg,
             signal,
             onWait: (info) => {
@@ -779,28 +813,27 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/search' && req.method === 'POST') {
-      if (searching) return json(res, 429, { error: 'Another search is already running' });
       const b = await body(req);
       const picked = Array.isArray(b.sources) && b.sources.length ? b.sources : ADAPTERS.map((a) => a.id);
       const pre = await runPreflight({ mode: 'search', sources: picked, q: b.q });
       if (!pre.ok) return json(res, 400, { error: pre.errors.join('; ') });
 
-      searching = true;
-      const ac = beginRun();
+      const job = beginRun('search', String(b.q || 'search'));
+      if (job.error) return json(res, 429, { error: job.error, running: runningRuns().map(pubRun) });
       const t0 = Date.now();
       try {
-        const out = await runSearch(b.q, picked, ac.signal, {
+        const out = await runSearch(b.q, picked, job.signal, {
           maxPages: b.maxPages,
           maxRequiredExperienceYears: b.maxRequiredExperienceYears,
           minSalaryHkd: b.minSalaryHkd,
           maxSalaryHkd: b.maxSalaryHkd,
           applyFilters: b.applyFilters !== false,
-        });
+        }, job.run.cdp);
         out.ms = Date.now() - t0;
+        out.runId = job.run.id;
         return json(res, 200, out);
       } finally {
-        searching = false;
-        endRun(ac);
+        await endRun(job.run);
       }
     }
 
@@ -814,6 +847,16 @@ const server = http.createServer(async (req, res) => {
       const limit = Number(url.searchParams.get('limit') || 100);
       const q = url.searchParams.get('q') || '';
       return json(res, 200, { jobs: store.listClusters({ limit, q }) });
+    }
+
+    // What is running right now, so the UI can show parallel work instead of
+    // silently refusing the second click.
+    if (url.pathname === '/api/runs') {
+      return json(res, 200, {
+        running: runningRuns().map(pubRun),
+        recent: [...RUNS.values()].filter((r) => r.status !== 'running').slice(-10).map(pubRun),
+        caps: RUN_CAP,
+      });
     }
 
     if (url.pathname === '/api/stats') {
@@ -845,8 +888,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/stop' && req.method === 'POST') {
-      if (!runCtl.ac) return json(res, 200, { stopped: false, reason: 'nothing running' });
-      runCtl.ac.abort();
+      const id = url.searchParams.get('id');
+      const targets = id ? [RUNS.get(id)].filter(Boolean) : runningRuns();
+      const running = targets.filter((r) => r.status === 'running');
+      if (!running.length) return json(res, 200, { stopped: false, reason: 'nothing running' });
+      for (const r of running) r.ctl.abort();
       return json(res, 200, { stopped: true });
     }
 
@@ -855,10 +901,8 @@ const server = http.createServer(async (req, res) => {
       const sources = Array.isArray(b.sources) && b.sources.length ? b.sources : null;
       const pre = await runPreflight({ mode: 'agent', sources: sources || [], goal: b.goal });
       if (!pre.ok) return json(res, 400, { ok: false, error: pre.errors.join('; ') });
-      if (agentRunning) return json(res, 429, { error: 'AI agent is already running' });
-
-      agentRunning = true;
-      const ac = beginRun();
+      const job = beginRun('agent', `agent: ${b.goal}`);
+      if (job.error) return json(res, 429, { error: job.error, running: runningRuns().map(pubRun) });
       const t0 = Date.now();
       try {
         const activeList = sources ? ADAPTERS.filter((a) => sources.includes(a.id)) : ADAPTERS;
@@ -867,7 +911,7 @@ const server = http.createServer(async (req, res) => {
         }
         const out = await runAgent(String(b.goal).trim(), {
           adapters: ADAPTERS,
-          cdp,
+          cdp: job.run.cdp,
           sources,
           waitMs: Number(b.waitMs ?? 45000),
           signal: ac.signal,
@@ -900,7 +944,7 @@ const server = http.createServer(async (req, res) => {
           ms: Date.now() - t0,
         });
       } catch (err) {
-        if (ac.signal.aborted) {
+        if (job.signal.aborted) {
           notifyOnce(`AI 搜索已停止（你按了停止），已有结果保留。`, 'run');
           return json(res, 499, { ok: false, error: 'stopped by user', ms: Date.now() - t0 });
         }
@@ -908,8 +952,7 @@ const server = http.createServer(async (req, res) => {
         notifyOnce(`AI 搜索失败：${msg}`, 'error');
         return json(res, 500, { ok: false, error: msg, ms: Date.now() - t0 });
       } finally {
-        agentRunning = false;
-        endRun(ac);
+        await endRun(job.run);
       }
     }
 
@@ -943,7 +986,6 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/apply-all' && req.method === 'POST') {
-      if (applying) return json(res, 429, { error: 'another application is running' });
       const b = await body(req);
       const submit = b.submit === true;
       const limit = Math.max(1, Math.min(Number(b.limit) || 10, 25));
@@ -953,7 +995,8 @@ const server = http.createServer(async (req, res) => {
       if (!todo.length) return json(res, 200, { submit, requested: 0, results: [], stopped: 'nothing-to-apply', remaining: 0 });
       if (!flowAvailable()) return json(res, 500, { error: 'apply-flow.js missing', results: [] });
 
-      applying = true;
+      const job = beginRun('apply', 'batch apply');
+      if (job.error) return json(res, 429, { error: job.error, running: runningRuns().map(pubRun) });
       const results = [];
       let stopped = null;
       batch = { running: true, submit, total: todo.length, done: 0, current: null, startedAt: Date.now(), results: [] };
@@ -962,7 +1005,7 @@ const server = http.createServer(async (req, res) => {
         for (const t of todo) {
           batch.current = { fingerprint: t.fingerprint, title: t.title };
           try {
-            const r = await applyToJob({ cdp, jobId: t.jobId, submit });
+            const r = await applyToJob({ cdp: job.run.cdp, jobId: t.jobId, submit });
             store.recordApplication({
               fingerprint: t.fingerprint,
               source: 'jobsdb',
@@ -997,7 +1040,7 @@ const server = http.createServer(async (req, res) => {
           }
         }
       } finally {
-        applying = false;
+        await endRun(job.run);
         batch.running = false;
         batch.current = null;
         batch.finishedAt = Date.now();
@@ -1054,7 +1097,6 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/apply' && req.method === 'POST') {
-      if (applying) return json(res, 429, { error: 'another application is running' });
       const b = await body(req);
       const fingerprint = String(b.fingerprint || '');
       const submit = b.submit === true;
@@ -1068,13 +1110,14 @@ const server = http.createServer(async (req, res) => {
         return json(res, 409, { error: `already ${latest.status}`, ledger: latest });
       }
 
-      applying = true;
+      const job = beginRun('apply', 'apply one');
+      if (job.error) return json(res, 429, { error: job.error, running: runningRuns().map(pubRun) });
       try {
         if (!flowAvailable()) {
           return json(res, 500, { error: 'apply-flow.js missing; set JOBSDB_SKILL_DIR', ledger: null });
         }
         await cdp.ensureBrowser({ profileDir: browserProfileDir() });
-        const result = await applyToJob({ cdp, jobId: posting.source_id, submit });
+        const result = await applyToJob({ cdp: job.run.cdp, jobId: posting.source_id, submit });
 
         const ledger = store.recordApplication({
           fingerprint,
@@ -1108,7 +1151,7 @@ const server = http.createServer(async (req, res) => {
         });
         return json(res, 500, { state: 'error', error: String(err.message || err), ledger });
       } finally {
-        applying = false;
+        await endRun(job.run);
       }
     }
 
@@ -1117,7 +1160,6 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/contact-all' && req.method === 'POST') {
-      if (contacting) return json(res, 429, { error: 'another greet is running' });
       const b = await body(req);
       const limit = Math.max(1, Math.min(Number(b.limit) || 10, 20));
       const cap = Number(APP_CONFIG.boss?.dailyCap || 15);
@@ -1130,7 +1172,8 @@ const server = http.createServer(async (req, res) => {
       const todo = queue.slice(0, Math.min(limit, cap - sentToday));
       if (!todo.length) return json(res, 200, { requested: 0, attempted: 0, greeted: 0, failed: 0, remaining: 0, stopped: 'nothing-to-greet', results: [] });
 
-      contacting = true;
+      const job = beginRun('contact', 'batch greet');
+      if (job.error) return json(res, 429, { error: job.error, running: runningRuns().map(pubRun) });
       const results = [];
       let stopped = null;
       contactBatch = { running: true, total: todo.length, done: 0, current: null, results: [] };
@@ -1139,7 +1182,7 @@ const server = http.createServer(async (req, res) => {
         for (const t of todo) {
           contactBatch.current = { fingerprint: t.fingerprint, title: t.title };
           try {
-            const r = await contactJob({ cdp, jobId: t.jobId, jobUrl: t.url });
+            const r = await contactJob({ cdp: job.run.cdp, jobId: t.jobId, jobUrl: t.url });
             store.recordApplication({
               fingerprint: t.fingerprint,
               source: 'boss',
@@ -1178,7 +1221,7 @@ const server = http.createServer(async (req, res) => {
           }
         }
       } finally {
-        contacting = false;
+        await endRun(job.run);
         contactBatch.running = false;
         contactBatch.current = null;
         contactBatch.finishedAt = Date.now();
@@ -1236,7 +1279,6 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/contact' && req.method === 'POST') {
-      if (contacting) return json(res, 429, { error: 'another contact is running' });
       const b = await body(req);
       const fingerprint = String(b.fingerprint || '');
       const force = b.force === true;
@@ -1255,10 +1297,11 @@ const server = http.createServer(async (req, res) => {
         return json(res, 429, { error: `daily cap reached (${sentToday}/${cap})`, today: sentToday, cap });
       }
 
-      contacting = true;
+      const job = beginRun('contact', 'greet one');
+      if (job.error) return json(res, 429, { error: job.error, running: runningRuns().map(pubRun) });
       try {
         await cdp.ensureBrowser({ profileDir: browserProfileDir() });
-        const result = await contactJob({ cdp, jobId: posting.source_id, jobUrl: posting.url });
+        const result = await contactJob({ cdp: job.run.cdp, jobId: posting.source_id, jobUrl: posting.url });
         const ledger = store.recordApplication({
           fingerprint,
           source: 'boss',
@@ -1283,7 +1326,7 @@ const server = http.createServer(async (req, res) => {
         });
         return json(res, 500, { state: 'error', error: String(err.message || err), ledger });
       } finally {
-        contacting = false;
+        await endRun(job.run);
       }
     }
 

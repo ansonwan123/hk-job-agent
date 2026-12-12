@@ -316,3 +316,39 @@ export async function waitFor(session, predicate, { timeoutMs = 60000, pollMs = 
   }
   return null;
 }
+
+/**
+ * A private view of the tab pool for one run.
+ *
+ * Two runs that both want hk.jobsdb.com must NOT share a tab: the second one
+ * would navigate away from the first one's half-filled form. So every key is
+ * namespaced with the run prefix, and `hostHint` is deliberately dropped -
+ * adopting "whatever tab happens to be on that site" is exactly the hijack.
+ *
+ * Tabs are closed by `closeAll()` when the run finishes, so a long day of
+ * parallel runs does not leave 40 windows behind.
+ */
+export function scope(prefix) {
+  const keys = new Set();
+  const keyed = (key) => {
+    const full = `${prefix}:${key}`;
+    keys.add(full);
+    return full;
+  };
+  return {
+    withTab: (fn, url, key = 'default') => withTab(fn, url, keyed(key), null),
+    focusTab: (key = 'default') => focusTab(keyed(key)),
+    getTab: (key = 'default', url = 'about:blank') => getTab(keyed(key), url, null),
+    closeAll: async () => {
+      for (const k of keys) {
+        await closeTab(k).catch(() => {});
+      }
+      keys.clear();
+    },
+    // pure session helpers - no tab identity involved
+    navigate,
+    waitFor,
+    probe,
+    ensureBrowser,
+  };
+}
