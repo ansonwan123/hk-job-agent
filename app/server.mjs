@@ -463,7 +463,10 @@ async function serveStatic(res, rel) {
  */
 const RUNS = new Map();
 let RUN_SEQ = 0;
-const RUN_CAP = { search: 4, agent: 1, apply: 1, contact: 1 };
+// Measured ceiling for JobsDB is 4 concurrent browser runs (8 still works but
+  // starts returning empty shells). 2 agents + 2 applies equals 4 by construction.
+  const RUN_CAP = { agent: 2, apply: 2, contact: 1 };
+  const RUN_CAP_TOTAL = 4;
 
 const pubRun = (r) => ({
   id: r.id,
@@ -479,6 +482,12 @@ function beginRun(kind, label) {
   const cap = RUN_CAP[kind] || 1;
   if (active.length >= cap) {
     return { error: `${kind} busy (${active.length}/${cap}): ${active.map((r) => r.label).join(', ')}` };
+  }
+  const all = runningRuns();
+  if (all.length >= RUN_CAP_TOTAL) {
+    return {
+      error: `browser busy (${all.length}/${RUN_CAP_TOTAL}): ${all.map((r) => `${r.kind}:${r.label}`).join(', ')}`,
+    };
   }
   const id = `r${++RUN_SEQ}`;
   const ctl = new AbortController();
@@ -503,146 +512,6 @@ const runningRuns = () => [...RUNS.values()].filter((r) => r.status === 'running
 
 const browserProfileDir = () =>
   process.env.JOB_RADAR_PROFILE || APP_CONFIG.browser?.profileDir || join(DATA, 'chrome-profile');
-
-async function runSearch(query, picked, signal = null, overrides = {}, engine = cdp) {
-  const q = String(query || '').trim();
-  const baseCfg = mergedSettings();
-  const cfg = {
-    ...baseCfg,
-    filters: {
-      ...baseCfg.filters,
-      ...(overrides.maxPages ? { maxPages: Number(overrides.maxPages) } : {}),
-      ...(overrides.maxRequiredExperienceYears !== undefined && overrides.maxRequiredExperienceYears !== ''
-        ? { maxRequiredExperienceYears: Number(overrides.maxRequiredExperienceYears) }
-        : {}),
-      ...(overrides.minSalaryHkd !== undefined && overrides.minSalaryHkd !== ''
-        ? { minSalaryHkd: Number(overrides.minSalaryHkd) }
-        : {}),
-      ...(overrides.maxSalaryHkd !== undefined && overrides.maxSalaryHkd !== ''
-        ? { maxSalaryHkd: Number(overrides.maxSalaryHkd) }
-        : {}),
-    },
-  };
-  const applyFilters = overrides.applyFilters !== false;
-  const active = ADAPTERS.filter((a) => picked.includes(a.id));
-  const limit = 60;
-
-  if (active.some((a) => a.kind === 'browser')) {
-    await cdp.ensureBrowser({ profileDir: browserProfileDir() });
-  }
-
-  for (const h of health.values()) {
-    if (!picked.includes(h.id)) {
-      h.status = 'idle';
-      h.found = 0;
-      h.ms = 0;
-      h.error = null;
-      h.needsHuman = null;
-    }
-  }
-
-  const runOne = async (a) => {
-    const h = health.get(a.id);
-    const t0 = Date.now();
-    h.status = 'running';
-    h.error = null;
-    h.waiting = null;
-    try {
-      const out = await withAbort(
-        withTimeout(
-          a.search(q, {
-            limit,
-            cdp: engine,
-            settings: cfg,
-            signal,
-            onWait: (info) => {
-              h.waiting = info;
-              if (info && info.reason) {
-                const what = info.reason === 'challenge' ? 'Cloudflare 验证' : info.reason === 'login' ? '登录' : info.reason;
-                notifyOnce(`${a.label} 卡在${what}，浏览器已经切到那一页。你在窗口里处理一下，我这边会继续等。`);
-              }
-            },
-          }),
-          a.kind === 'browser' ? 210000 : 20000
-        ),
-        signal
-      );
-      const jobs = (Array.isArray(out) ? out : out.jobs || []).map((j) => makeJob(a, j));
-      h.status = 'ok';
-      h.found = jobs.length;
-      h.ms = Date.now() - t0;
-      h.needsHuman = out && out.needsHuman ? out.needsHuman : null;
-      h.at = new Date().toISOString();
-      return { id: a.id, jobs };
-    } catch (err) {
-      h.status = 'error';
-      h.error = String(err.message || err);
-      h.ms = Date.now() - t0;
-      h.found = 0;
-      h.at = new Date().toISOString();
-      return { id: a.id, jobs: [] };
-    }
-  };
-
-  const apiAdapters = active.filter((a) => a.kind !== 'browser');
-  const browserAdapters = active.filter((a) => a.kind === 'browser');
-  const results = await Promise.all(apiAdapters.map(runOne));
-  for (const a of browserAdapters) {
-    if (signal?.aborted) break;
-    results.push(await runOne(a));
-  }
-
-  const rawJobs = results.flatMap((r) => r.jobs);
-  let filteredOut = 0;
-  const jobs = applyFilters
-    ? rawJobs.filter((j) => {
-        const verdict = evaluateJob(j, cfg);
-        if (!verdict.pass) filteredOut++;
-        return verdict.pass;
-      })
-    : rawJobs;
-
-  const { fresh } = store.upsert(jobs);
-  const clusters = store.clustersByIds([...new Set(jobs.map((j) => j.cluster))]);
-  store.recordRun({ query: q, sources: picked.join(','), found: jobs.length, fresh: fresh.length });
-  syncApprovalQueueFromClusters(clusters);
-
-  // Tell the user, in the assistant tab, when a site is waiting on them.
-  const waiting = picked.map((id) => health.get(id)).filter((h) => h && h.needsHuman);
-  for (const h of waiting) {
-    const what = h.needsHuman.reason === 'challenge-timeout' ? 'Cloudflare 验证' : h.needsHuman.reason === 'login-required' ? '登录' : h.needsHuman.reason;
-    notifyOnce(`${h.label} 这次没抓到：需要你过一下${what}。浏览器窗口已经切到那一页，处理完跟我说一声，我重跑。`);
-  }
-  if (!signal?.aborted) {
-    const failed = picked.map((id) => health.get(id)).filter((h) => h && h.status === 'error');
-    const failLine = failed.length
-      ? `失败：${failed.map((h) => `${h.label}(${(h.error || 'error').slice(0, 80)})`).join('、')}`
-      : '';
-    chatStore.append(
-      'ai',
-      [
-        `搜索完成：「${q}」保留 ${jobs.length} 个（原始 ${rawJobs.length}，过滤掉 ${filteredOut}），新增 ${fresh.length} 个。`,
-        failLine,
-        waiting.length ? '有来源需要你处理，见上一条。' : '',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-      'run'
-    );
-  }
-
-  return {
-    query: q,
-    stopped: Boolean(signal?.aborted),
-    rawFound: rawJobs.length,
-    filteredOut,
-    found: jobs.length,
-    fresh: fresh.length,
-    clusters: clusters.length,
-    sources: [...health.values()],
-    jobs: clusters,
-  };
-}
 
 function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(`timeout ${ms}ms`)), ms))]);
@@ -812,31 +681,6 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { sources: [...health.values()] });
     }
 
-    if (url.pathname === '/api/search' && req.method === 'POST') {
-      const b = await body(req);
-      const picked = Array.isArray(b.sources) && b.sources.length ? b.sources : ADAPTERS.map((a) => a.id);
-      const pre = await runPreflight({ mode: 'search', sources: picked, q: b.q });
-      if (!pre.ok) return json(res, 400, { error: pre.errors.join('; ') });
-
-      const job = beginRun('search', String(b.q || 'search'));
-      if (job.error) return json(res, 429, { error: job.error, running: runningRuns().map(pubRun) });
-      const t0 = Date.now();
-      try {
-        const out = await runSearch(b.q, picked, job.signal, {
-          maxPages: b.maxPages,
-          maxRequiredExperienceYears: b.maxRequiredExperienceYears,
-          minSalaryHkd: b.minSalaryHkd,
-          maxSalaryHkd: b.maxSalaryHkd,
-          applyFilters: b.applyFilters !== false,
-        }, job.run.cdp);
-        out.ms = Date.now() - t0;
-        out.runId = job.run.id;
-        return json(res, 200, out);
-      } finally {
-        await endRun(job.run);
-      }
-    }
-
     if (url.pathname === '/api/clean' && req.method === 'POST') {
       const b = await body(req).catch(() => ({}));
       const cleared = store.clearJobs({ applications: b.applications === true });
@@ -896,6 +740,46 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { stopped: true });
     }
 
+
+/**
+ * Adapters report their own health while the agent drives them.
+ * (Before, runSearch() was the only thing writing these fields; the agent calls
+ * adapters directly, so the status pills would otherwise stay "idle" forever.)
+ */
+function instrumented(pool) {
+  return pool.map((a) => ({
+    ...a,
+    async search(q, opts) {
+      const h = health.get(a.id);
+      const t0 = Date.now();
+      if (h) {
+        h.status = 'running';
+        h.error = null;
+        h.found = 0;
+      }
+      try {
+        const out = await a.search(q, opts);
+        const n = (Array.isArray(out) ? out : (out && out.jobs) || []).length;
+        if (h) {
+          h.status = 'ok';
+          h.found = n;
+          h.ms = Date.now() - t0;
+          h.at = new Date().toISOString();
+        }
+        return out;
+      } catch (err) {
+        if (h) {
+          h.status = 'error';
+          h.error = String(err.message || err);
+          h.ms = Date.now() - t0;
+          h.at = new Date().toISOString();
+        }
+        throw err;
+      }
+    },
+  }));
+}
+
     if (url.pathname === '/api/agent' && req.method === 'POST') {
       const b = await body(req);
       const sources = Array.isArray(b.sources) && b.sources.length ? b.sources : null;
@@ -910,11 +794,11 @@ const server = http.createServer(async (req, res) => {
           await cdp.ensureBrowser({ profileDir: browserProfileDir() });
         }
         const out = await runAgent(String(b.goal).trim(), {
-          adapters: ADAPTERS,
+          adapters: instrumented(ADAPTERS),
           cdp: job.run.cdp,
           sources,
           waitMs: Number(b.waitMs ?? 45000),
-          signal: ac.signal,
+          signal: job.signal,
           // the form's Pages / experience / salary must reach the agent too
           settings: (() => {
             const base = mergedSettings();
