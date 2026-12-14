@@ -218,6 +218,96 @@ export function contactsToday() {
  * Wipe the discovered-jobs tables. The application ledger is kept by default —
  * "clear what I found" should not erase "I already applied to X".
  */
+/** Parse "30d+ ago", "22h ago", "3mo ago", "26d ago\n•\nExpiring" -> days. */
+function postedDays(text) {
+  const m = String(text || '').toLowerCase().match(/(\d+)\s*(mo|y|w|d|h)/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  switch (m[2]) {
+    case 'h': return n / 24;
+    case 'd': return n;
+    case 'w': return n * 7;
+    case 'mo': return n * 30;
+    case 'y': return n * 365;
+    default: return null;
+  }
+}
+
+/** Truly-done fingerprints: never pruned, so the ledger and the list agree. */
+const DONE_STATUSES = new Set(['submitted', 'already-applied', 'review', 'contacted', 'already-contacted']);
+
+/**
+ * Delete old jobs from the local store.
+ *
+ * by: 'posted' (default) -> the advert's own age, parsed from the posted text
+ *     'seen'             -> last_seen older than N days
+ * Jobs with a ledger record in a done state are kept unless keepApplied=false.
+ * The ledger itself is never touched. dryRun only counts.
+ */
+export function pruneJobs({ olderThanDays = 7, by = 'posted', keepApplied = true, dryRun = false } = {}) {
+  const days = Math.max(0, Number(olderThanDays) || 0);
+  const protectedFp = keepApplied
+    ? new Set(
+        db.prepare('SELECT fingerprint, status FROM applications WHERE id IN (SELECT MAX(id) FROM applications GROUP BY fingerprint)')
+          .all()
+          .filter((r) => DONE_STATUSES.has(r.status))
+          .map((r) => r.fingerprint)
+      )
+    : new Set();
+
+  let stale = [];
+  if (by === 'seen') {
+    const cutoff = new Date(Date.now() - days * 86400000).toISOString();
+    stale = db.prepare('SELECT id, cluster FROM postings WHERE last_seen < ?').all(cutoff)
+      .map((r) => ({ id: r.id, cluster: r.cluster }));
+  } else {
+    stale = db.prepare('SELECT id, cluster, posted FROM postings').all()
+      .filter((r) => {
+        const d = postedDays(r.posted);
+        return d !== null && d > days;
+      })
+      .map((r) => ({ id: r.id, cluster: r.cluster }));
+  }
+  stale = stale.filter((r) => !protectedFp.has(r.cluster));
+  const touched = [...new Set(stale.map((r) => r.cluster))];
+
+  if (dryRun) {
+    const staleByCluster = new Map();
+    for (const r of stale) staleByCluster.set(r.cluster, (staleByCluster.get(r.cluster) || 0) + 1);
+    const orphans = touched.filter((c) => {
+      const n = db.prepare('SELECT COUNT(*) AS n FROM postings WHERE cluster = ?').get(c).n;
+      return n === staleByCluster.get(c);
+    });
+    return { olderThanDays: days, by, dryRun: true, postings: stale.length, clusters: orphans.length, protected: protectedFp.size };
+  }
+
+  db.exec('BEGIN');
+  try {
+    const delPost = db.prepare('DELETE FROM postings WHERE id = ?');
+    for (const r of stale) delPost.run(r.id);
+    const delCl = db.prepare('DELETE FROM clusters WHERE fingerprint = ?');
+    let clusters = 0;
+    for (const c of touched) {
+      const n = db.prepare('SELECT COUNT(*) AS n FROM postings WHERE cluster = ?').get(c).n;
+      if (n === 0) { delCl.run(c); clusters++; }
+    }
+    db.exec('COMMIT');
+    const left = S.counts.get();
+    return {
+      olderThanDays: days,
+      by,
+      dryRun: false,
+      postings: stale.length,
+      clusters,
+      protected: protectedFp.size,
+      left: { clusters: left.clusters, postings: left.postings },
+    };
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 export function clearJobs({ applications = false } = {}) {
   const before = S.counts.get();
   db.exec('BEGIN');

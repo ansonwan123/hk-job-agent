@@ -54,6 +54,27 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'clean_jobs',
+      description:
+        '删除本地数据库里「超过 N 天没再见到」的岗位（last_seen 早于 N 天前）。用户说清理/删掉旧岗位时用它，不要用 search_jobs。先 dryRun 看数量。',
+      parameters: {
+        type: 'object',
+        properties: {
+          olderThanDays: { type: 'number', description: '超过多少天就算旧，例如 7' },
+          by: {
+            type: 'string',
+            enum: ['posted', 'seen'],
+            description: "posted = 职位本身发布已超过 N 天（默认，用户说「旧岗位」通常指这个）；seen = 本地 last_seen 超过 N 天没再见到（库里的行很久没被刷新）",
+          },
+          dryRun: { type: 'boolean', description: 'true 只统计不删除' },
+        },
+        required: ['olderThanDays'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'saved_jobs',
       description: '从本地已存岗位库里按关键词查，不发任何请求。用来复用之前搜过的结果。',
       parameters: {
@@ -76,6 +97,8 @@ const SYSTEM = `你是 Job Radar 的调度者。用户给出求职意图，你�
 - 工具返回 error 或 needsHuman（需要人过验证/登录）时，换一个来源继续，不要卡在同一个站。
 - 可以调多次工具；不够就换词再搜，但最多 6 步。
 - 不要编造岗位，只能用工具返回的结果。
+- 用户要求清理/删除本地数据库里的旧岗位时，用 clean_jobs（按 last_seen），不要改成去搜索；
+  先 dryRun 看数量再删，最后在 note 里写清楚删了多少、剩下多少。
 - 用户可能提到城市/薪资/不要某类岗位，用关键词和筛选体现（例如 "深圳 大模型"、"不要销售"→自己排除销售岗）。
 - 最后必须只输出一个 JSON 对象（不要 markdown 代码块）：
   {"keep": ["<来源>:<id>", ...], "note": "一句话说明你筛掉了什么、为什么"}
@@ -232,6 +255,13 @@ export async function runAgent(goal, { adapters, cdp, limit = 12, sources = null
           }
           payload = { name: sk.name, truncated: sk.truncated, text: sk.text };
           steps.push({ tool: name, skill: sk.name, chars: sk.text.length });
+        } else if (name === 'clean_jobs') {
+          const days = Number(args.olderThanDays);
+          if (!Number.isFinite(days) || days < 0) throw new Error('olderThanDays 必须是非负数字');
+          const by = args.by === 'seen' ? 'seen' : 'posted';
+          const out = store.pruneJobs({ olderThanDays: days, by, dryRun: args.dryRun === true });
+          payload = out;
+          steps.push({ tool: name, olderThanDays: days, by: out.by, dryRun: out.dryRun, deleted: out.dryRun ? 0 : out.postings });
         } else if (name === 'saved_jobs') {
           const tokens = String(args.query || '')
             .toLowerCase()

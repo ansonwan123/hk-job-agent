@@ -683,6 +683,9 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/clean' && req.method === 'POST') {
       const b = await body(req).catch(() => ({}));
+      if (b.olderThanDays !== undefined) {
+        return json(res, 200, { pruned: store.pruneJobs({ olderThanDays: b.olderThanDays, dryRun: b.dryRun === true }) });
+      }
       const cleared = store.clearJobs({ applications: b.applications === true });
       return json(res, 200, { cleared });
     }
