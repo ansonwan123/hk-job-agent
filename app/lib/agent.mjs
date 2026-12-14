@@ -7,6 +7,7 @@ import { makeJob } from './normalize.mjs';
 import { evaluateJob } from './filter.mjs';
 import * as store from './store.mjs';
 import { listSkills, readSkill } from './skills.mjs';
+import { inspect as inspectPage, saveSelector, countMatches, KEYS as SELECTOR_KEYS } from './site-inspect.mjs';
 
 const MAX_ROUNDS = 8;
 
@@ -48,6 +49,40 @@ const TOOLS = [
         type: 'object',
         properties: { name: { type: 'string', description: '技能名，见系统提示里的清单' } },
         required: ['name'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'inspect_page',
+      description:
+        '打开某个来源的搜索页，返回它的真实结构：每个已保存 selector 匹配多少节点、页面上重复最多的元素形状（候选 selector）、是否卡在验证页。来源返回 0 条或报错时先用它看清楚。',
+      parameters: {
+        type: 'object',
+        properties: {
+          source: { type: 'string', description: '目前支持 jobsdb' },
+          query: { type: 'string', description: '用哪个关键词打开搜索页' },
+        },
+        required: ['source', 'query'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'set_selector',
+      description:
+        '修改某个来源的页面选择器，下一次搜索立即生效。写入前会用当前页面验证：匹配 0 个节点的会被拒绝。修完要再调一次 search_jobs 确认能抓回来。',
+      parameters: {
+        type: 'object',
+        properties: {
+          source: { type: 'string' },
+          key: { type: 'string', enum: ['card', 'link', 'title', 'company', 'location', 'salary', 'posted', 'detail'] },
+          selector: { type: 'string' },
+          query: { type: 'string', description: '验证用哪个关键词打开搜索页' },
+        },
+        required: ['source', 'key', 'selector'],
       },
     },
   },
@@ -97,6 +132,8 @@ const SYSTEM = `你是 Job Radar 的调度者。用户给出求职意图，你�
 - 工具返回 error 或 needsHuman（需要人过验证/登录）时，换一个来源继续，不要卡在同一个站。
 - 可以调多次工具；不够就换词再搜，但最多 6 步。
 - 不要编造岗位，只能用工具返回的结果。
+- 某个来源返回 0 条或报错、而页面其实有内容时：先 inspect_page 看真实结构，从 candidates 里挑一个匹配数对的，用 set_selector 改掉（验证不过会被拒绝），再 search_jobs 试一次。
+  不要凭空猜 selector；不要用改 selector 去绕过登录/验证页。
 - 用户要求清理/删除本地数据库里的旧岗位时，用 clean_jobs（按 last_seen），不要改成去搜索；
   先 dryRun 看数量再删，最后在 note 里写清楚删了多少、剩下多少。
 - 用户可能提到城市/薪资/不要某类岗位，用关键词和筛选体现（例如 "深圳 大模型"、"不要销售"→自己排除销售岗）。
@@ -255,6 +292,33 @@ export async function runAgent(goal, { adapters, cdp, limit = 12, sources = null
           }
           payload = { name: sk.name, truncated: sk.truncated, text: sk.text };
           steps.push({ tool: name, skill: sk.name, chars: sk.text.length });
+        } else if (name === 'inspect_page') {
+          if (args.source !== 'jobsdb' && args.source !== undefined) {
+            throw new Error('inspect_page 目前只支持 jobsdb');
+          }
+          const url = `https://hk.jobsdb.com/jobs?keywords=${encodeURIComponent(String(args.query || 'ai engineer'))}`;
+          const out = await inspectPage(cdp, 'jobsdb', url);
+          payload = out;
+          steps.push({
+            tool: name,
+            source: 'jobsdb',
+            cards: out.saved ? out.saved.card : null,
+            candidates: (out.candidates || []).length,
+            challenge: Boolean(out.challenge),
+          });
+        } else if (name === 'set_selector') {
+          const source = args.source || 'jobsdb';
+          if (source !== 'jobsdb') throw new Error('set_selector 目前只支持 jobsdb');
+          if (!SELECTOR_KEYS.includes(args.key)) throw new Error(`key 必须是 ${SELECTOR_KEYS.join(' / ')}`);
+          let matched = null;
+          if (args.key !== 'detail') {
+            const url = `https://hk.jobsdb.com/jobs?keywords=${encodeURIComponent(String(args.query || 'ai engineer'))}`;
+            matched = await countMatches(cdp, url, args.selector);
+            if (!matched) throw new Error('这个 selector 在当前页面匹配 0 个节点，已拒绝写入');
+          }
+          const out = saveSelector(source, args.key, args.selector);
+          payload = { ...out, matched };
+          steps.push({ tool: name, source, key: args.key, matched });
         } else if (name === 'clean_jobs') {
           const days = Number(args.olderThanDays);
           if (!Number.isFinite(days) || days < 0) throw new Error('olderThanDays 必须是非负数字');

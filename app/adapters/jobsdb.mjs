@@ -5,37 +5,40 @@
  * 然后**同一个搜索继续跑**——不用重新点搜索。
  */
 import { CONFIG, matches } from './_shared.mjs';
+import { loadSelectors } from '../lib/site-inspect.mjs';
 
 const CHALLENGE = /安全驗證|安全验证|Just a moment|challenge-platform|verify you are human|Checking your browser|正在執行安全驗證/i;
 
-const PROBE = `(() => {
+// Selectors are DATA (app/adapters/selectors.json), read on every search, so the
+// agent can repair them from the live page without a restart.
+const probeScript = (sel) => `(() => {
   const t = document.body ? document.body.innerText : '';
   return {
     url: location.href,
-    cards: document.querySelectorAll('article, [data-testid="job-card"]').length,
+    cards: document.querySelectorAll(${JSON.stringify(sel.card)}).length,
     challenge: ${CHALLENGE.toString()}.test(t + ' ' + document.title),
   };
 })()`;
 
-const EXTRACT = `(() => {
-  const cards = document.querySelectorAll('article, [data-testid="job-card"], [data-automation="normalJob"]');
+const extractScript = (sel) => `(() => {
+  const cards = document.querySelectorAll(${JSON.stringify(sel.card)});
   const out = [];
   for (const a of cards) {
-    const link = a.querySelector('a[data-automation="jobTitle"], a[href*="/job/"]');
+    const link = a.querySelector(${JSON.stringify(sel.link)});
     const href = link && link.getAttribute('href');
     const m = href && href.match(/\\/job\\/(\\d+)/);
     if (!m) continue;
-    const pick = (sel) => {
-      const e = a.querySelector(sel);
+    const pick = (selStr) => {
+      const e = a.querySelector(selStr);
       return e ? (e.innerText || '').trim() : '';
     };
     out.push({
       id: m[1],
-      title: pick('[data-automation="jobTitle"]') || (link.innerText || '').trim(),
-      company: pick('[data-automation="jobCompany"]'),
-      location: pick('[data-automation="jobLocation"]'),
-      salary: pick('[data-automation="jobSalary"]'),
-      posted: pick('[data-automation="jobListingDate"]'),
+      title: pick(${JSON.stringify(sel.title)}) || (link.innerText || '').trim(),
+      company: pick(${JSON.stringify(sel.company)}),
+      location: pick(${JSON.stringify(sel.location)}),
+      salary: pick(${JSON.stringify(sel.salary)}),
+      posted: pick(${JSON.stringify(sel.posted)}),
       url: new URL(href, location.origin).toString(),
       text: (a.innerText || '').replace(/\\s+/g, ' ').slice(0, 400),
     });
@@ -52,8 +55,8 @@ function urlsFor(q) {
   return list;
 }
 
-const DETAIL_TEXT = `(() => {
-  const el = document.querySelector('[data-automation="jobAdDetails"], main, article') || document.body;
+const detailScript = (sel) => `(() => {
+  const el = document.querySelector(${JSON.stringify(sel.detail)}) || document.body;
   return el ? (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 4000) : '';
 })()`;
 
@@ -76,6 +79,10 @@ export default {
     const maxPages = Math.max(1, Math.min(10, Number(settings.filters?.maxPages || 1)));
     const readDetails = Boolean(settings.filters?.fetchJobDetails);
     const maxDetails = Math.max(1, Math.min(25, Number(settings.filters?.maxCardsPerPage || 10)));
+    const sel = loadSelectors('jobsdb');
+    const PROBE = probeScript(sel);
+    const EXTRACT = extractScript(sel);
+    const DETAIL = detailScript(sel);
 
     for (const baseUrl of urlsFor(q)) {
       if (signal?.aborted) break;
@@ -141,7 +148,7 @@ export default {
                     { timeoutMs: 9000, pollMs: 600 }
                   );
                   if (loaded) {
-                    const detail = await session.evaluate(DETAIL_TEXT).catch(() => '');
+                    const detail = await session.evaluate(DETAIL).catch(() => '');
                     if (detail && detail.length > row.text.length) row.text = detail;
                   }
                 } catch {
