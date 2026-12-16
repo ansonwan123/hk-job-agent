@@ -1067,6 +1067,10 @@ async function runBatch(submit) {
   btn.disabled = true;
   btn.textContent = submit ? 'Submitting...' : 'Dry running...';
   $('#summary').textContent = submit ? 'Batch submitting...' : 'Batch dry run...';
+  // Stop must be visible while a batch is running, not only during AI search.
+  $('#stop').style.display = '';
+  $('#stop').disabled = false;
+  $('#stop').textContent = 'Stop';
 
   // live progress: which job, how many done
   const poll = setInterval(async () => {
@@ -1108,6 +1112,9 @@ async function runBatch(submit) {
   } finally {
     clearInterval(poll);
     pendingBatch = null;
+    $('#stop').style.display = 'none';
+    $('#stop').disabled = false;
+    $('#stop').textContent = 'Stop';
     refreshApplyAll();
   }
 }
@@ -1169,6 +1176,9 @@ async function runGreet() {
   btn.disabled = true;
   btn.textContent = 'Greeting...';
   $('#summary').textContent = 'Sending greetings...';
+  $('#stop').style.display = '';
+  $('#stop').disabled = false;
+  $('#stop').textContent = 'Stop';
 
   const poll = setInterval(async () => {
     try {
@@ -1207,6 +1217,9 @@ async function runGreet() {
   } finally {
     clearInterval(poll);
     pendingBatch = null;
+    $('#stop').style.display = 'none';
+    $('#stop').disabled = false;
+    $('#stop').textContent = 'Stop';
     refreshGreetAll();
   }
 }

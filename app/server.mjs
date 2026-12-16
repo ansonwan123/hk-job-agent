@@ -902,6 +902,10 @@ function instrumented(pool) {
       try {
         await cdp.ensureBrowser({ profileDir: browserProfileDir() });
         for (const t of todo) {
+          if (job.signal.aborted) {
+            stopped = 'by user';
+            break;
+          }
           batch.current = { fingerprint: t.fingerprint, title: t.title };
           try {
             const r = await applyToJob({ cdp: job.run.cdp, jobId: t.jobId, submit });
@@ -1079,6 +1083,10 @@ function instrumented(pool) {
       try {
         await cdp.ensureBrowser({ profileDir: browserProfileDir() });
         for (const t of todo) {
+          if (job.signal.aborted) {
+            stopped = 'by user';
+            break;
+          }
           contactBatch.current = { fingerprint: t.fingerprint, title: t.title };
           try {
             const r = await contactJob({ cdp: job.run.cdp, jobId: t.jobId, jobUrl: t.url });
