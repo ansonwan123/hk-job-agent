@@ -665,10 +665,27 @@ async function loadStats() {
   $('#dbstat').innerHTML = `<b>${s.clusters}</b> jobs &middot; <b>${s.postings}</b> source records`;
 }
 async function loadSaved() {
-  const r = await fetch('/api/jobs?limit=300').then((x) => x.json());
+  const r = await fetch('/api/jobs?limit=1000').then((x) => x.json());
   state.jobs = r.jobs || [];
   $('#summary').innerHTML = `Local SQLite DB: <b>${state.jobs.length}</b> saved jobs`;
   renderList();
+}
+
+/** Reload everything that reads the DB. The old button only redrew the list,
+ *  so the counters (dbstat / Apply All / Greet All) stayed stale and the click
+ *  looked like it did nothing. */
+async function reloadDb() {
+  const btn = $('#saved');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Reloading…';
+  try {
+    await Promise.all([loadSaved(), loadStats(), refreshApplyAll(), refreshGreetAll()]);
+    $('#summary').innerHTML += ` &middot; <span class="okline">reloaded ${new Date().toLocaleTimeString()}</span>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
 }
 
 $('#ai').onclick = runAI;
@@ -681,14 +698,14 @@ async function stopAnyRun() {
   await loadSaved();
 }
 $('#stop').onclick = stopAnyRun;
-$('#saved').onclick = loadSaved;
+$('#saved').onclick = reloadDb;
 $('#filter').addEventListener('input', (e) => { state.filter = e.target.value; renderList(); });
 $('#clear').onclick = async () => {
   if (!confirm('Clear all discovered jobs from SQLite?')) return;
   await fetch('/api/clean', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   state.jobs = [];
   renderList();
-  loadStats();
+  await reloadDb();
 };
 $('#openBrowser').onclick = () => fetch('/api/browser/ensure', {
   method: 'POST',
@@ -953,6 +970,8 @@ async function sendChat() {
     if (r.error) throw new Error(r.error);
     state.chatMessages = r.messages || state.chatMessages;
     renderChat(state.chatMessages);
+    // the assistant can now search/clean, so the list and counters may be stale
+    reloadDb().catch(() => {});
   } catch (e) {
     state.chatMessages.push({ role: 'ai', kind: 'error', text: 'Assistant unavailable: ' + e.message, at: new Date().toISOString() });
     renderChat(state.chatMessages);
