@@ -12,6 +12,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { chat as llmChat } from './llm.mjs';
+import { runAssistant } from './agent.mjs';
 
 const MAX = 300;
 const KEEP_FOR_MODEL = 16;
@@ -69,23 +70,19 @@ const SYSTEM = `你是 HK Job Agent 里的助手。用户在用这个工具找�
  * @param {string} userText
  * @param {string} context  live snapshot rendered by the server
  */
-export async function reply(userText, context = '') {
+export async function reply(userText, context = '', opts = {}) {
   append('user', userText);
+  // history excludes the message just appended (runAssistant adds it again)
   const history = messages
     .filter((m) => m.role === 'user' || m.role === 'ai')
-    .slice(-KEEP_FOR_MODEL)
+    .slice(-KEEP_FOR_MODEL, -1)
     .map((m) => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.text }));
 
-  const body = [
-    { role: 'system', content: `${SYSTEM}\n\n当前状态：\n${context || '(none)'}` },
-    ...history,
-  ];
-
   try {
-    const { message } = await llmChat(body, { maxTokens: 600, temperature: 0.3 });
-    const text = (message.content || '').trim() || '(no reply)';
+    const res = await runAssistant(userText, { ...opts, history, context });
+    const text = res.ok ? res.text : String(res.error || '(no reply)');
     return append('ai', text);
   } catch (err) {
-    return append('ai', `模型调用失败：${err.message}`, 'error');
+    return append('ai', `调用失败：${err.message}`, 'error');
   }
 }

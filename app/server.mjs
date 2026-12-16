@@ -146,7 +146,7 @@ function chatContext() {
     `本地岗位库：${s.clusters} 个岗位 / ${s.postings} 条来源记录`,
     `需要人处理：${waiting.length ? waiting.map((h) => `${h.label}(${h.needsHuman ? h.needsHuman.reason : 'waiting'})`).join('、') : '无'}`,
     `可用来源：${ADAPTERS.map((a) => a.id).join(', ')}`,
-    `能力：关键词搜索、AI 搜索、JobsDB 批量投递(apply-all)、Boss 打招呼、导出邮件草稿`,
+    `能力：AI 搜索、清理旧岗位(clean_jobs: by=posted 按发布时间 / by=seen 按 last_seen)、查看页面结构(inspect_page)、改 selector、JobsDB 批量投递、Boss 打招呼`,
   ];
   return lines.join('\n');
 }
@@ -857,8 +857,20 @@ function instrumented(pool) {
       const b = await body(req);
       const text = String(b.text || '').trim();
       if (!text) return json(res, 400, { error: 'text is required' });
-      const msg = await chatStore.reply(text, chatContext());
-      return json(res, 200, { reply: msg, messages: chatStore.list() });
+      // The assistant is an agent, not a prose bot: same tools, same run/tab model.
+      const job = beginRun('chat', 'assistant');
+      if (job.error) return json(res, 429, { error: job.error, running: runningRuns().map(pubRun) });
+      try {
+        const msg = await chatStore.reply(text, chatContext(), {
+          adapters: instrumented(ADAPTERS),
+          cdp: job.run.cdp,
+          settings: mergedSettings(),
+          signal: job.signal,
+        });
+        return json(res, 200, { reply: msg, messages: chatStore.list(), runId: job.run.id });
+      } finally {
+        await endRun(job.run);
+      }
     }
 
     if (url.pathname === '/api/chat/notify' && req.method === 'POST') {

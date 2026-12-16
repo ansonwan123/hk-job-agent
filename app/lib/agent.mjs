@@ -7,6 +7,7 @@ import { makeJob } from './normalize.mjs';
 import { evaluateJob } from './filter.mjs';
 import * as store from './store.mjs';
 import { listSkills, readSkill } from './skills.mjs';
+import { appendFileSync } from 'node:fs';
 import { inspect as inspectPage, saveSelector, countMatches, KEYS as SELECTOR_KEYS } from './site-inspect.mjs';
 
 const MAX_ROUNDS = 8;
@@ -186,6 +187,7 @@ export async function runAgent(goal, { adapters, cdp, limit = 12, sources = null
     { role: 'system', content: SYSTEM + available + skillIndex },
     { role: 'user', content: goal },
   ];
+  const toolbox = makeToolbox({ pool, cdp, settings, signal, waitMs, onWait, limit, byId, steps, skills });
   let usage = { prompt_tokens: 0, completion_tokens: 0 };
   let model = null;
 
@@ -224,6 +226,46 @@ export async function runAgent(goal, { adapters, cdp, limit = 12, sources = null
 
       let payload;
       try {
+        payload = await toolbox.run(name, args);
+      } catch (err) {
+        payload = { error: String(err.message || err) };
+        steps.push({ tool: name, args, error: payload.error });
+      }
+
+      messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(payload) });
+    }
+  }
+
+  // Out of rounds: force a final answer instead of throwing everything away.
+  messages.push({
+    role: 'user',
+    content: '工具调用次数用完了。现在只输出最终 JSON：{"keep":[...],"note":"..."}，不要调用工具。',
+  });
+  try {
+    const { message } = await chat(messages, {});
+    const final = parseFinal(message.content);
+    if (final) {
+      const jobs = (final.keep || []).map((id) => byId.get(id)).filter(Boolean).map((j) => ({ ...j }));
+      return { ok: true, jobs, note: final.note || '', steps, usage, model, rounds: MAX_ROUNDS, forced: true };
+    }
+  } catch {
+    /* fall through */
+  }
+
+  return { ok: false, error: `gave up after ${MAX_ROUNDS} rounds`, steps, usage, model, partial: [...byId.values()].slice(0, 20) };
+}
+
+/**
+ * One tool dispatcher shared by the planner (runAgent) and the assistant
+ * (runAssistant). Keeping the switch in one place is the whole point: when the
+ * chat tab could not reach these tools, "clean the old jobs" just produced an
+ * apology - and a fake "done".
+ */
+function makeToolbox(ctx) {
+  const { pool, cdp, settings, signal, waitMs, onWait, limit, byId, steps, skills } = ctx;
+  return {
+    async run(name, args) {
+      let payload;
         if (name === 'search_jobs') {
           if (!args.source) throw new Error(`缺少 source，必须是：${Object.keys(SOURCE_HINTS).join(' / ')}`);
           if (!args.query) throw new Error('缺少 query');
@@ -352,30 +394,74 @@ export async function runAgent(goal, { adapters, cdp, limit = 12, sources = null
         } else {
           throw new Error(`unknown tool ${name}`);
         }
-      } catch (err) {
-        payload = { error: String(err.message || err) };
-        steps.push({ tool: name, args, error: payload.error });
-      }
+      return payload;
+    },
+  };
+}
 
+const ASSISTANT_SYSTEM = `你是 HK Job Agent 的助手，直接跟用户对话。你可以调用工具真的去做事，而不是只在嘴上回答。
+
+规则：
+- 用户要求做事（搜索、清理数据库、看页面结构、改 selector、查已存岗位）时，必须调用对应工具；
+  **没有成功的工具返回，就不要说已经做了**。
+- 工具报错或 dryRun 只是统计时，如实说清楚，不要编造数字。
+- clean_jobs: olderThanDays + by。用户说「7 天内的岗位」→ olderThanDays=7, by='posted' 表示按发布时间；
+  by='seen' 是本地 last_seen。先 dryRun:true 看数量，再真正执行，然后报告删了多少、剩多少。
+- 搜索类问题先看用户是否想要行动：要行动就 search_jobs；只问信息就 saved_jobs / clean_jobs(dryRun)。
+- 回答简短（2-4 句），中文，不要输出 JSON 给用户看。`;
+
+/**
+ * Chat-tab assistant: same tools, no planner JSON contract. It answers in prose
+ * after doing the work.
+ */
+export async function runAssistant(text, { adapters = [], cdp, settings = {}, signal = null, history = [], context = '' } = {}) {
+  if (!llmAvailable()) throw new Error('no LLM key: set DEEPSEEK_API_KEY or app/config.local.json');
+  const steps = [];
+  const byId = new Map();
+  const skills = listSkills();
+  const pool = adapters;
+  const toolbox = makeToolbox({ pool, cdp, settings, signal, waitMs: 45000, onWait: null, limit: 12, byId, steps, skills });
+  const messages = [
+    { role: 'system', content: ASSISTANT_SYSTEM + (context ? `\n\n当前状态：\n${context}` : '') },
+    ...history,
+    { role: 'user', content: text },
+  ];
+  let usage = { prompt_tokens: 0, completion_tokens: 0 };
+  let model = null;
+
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    if (signal?.aborted) throw new Error('stopped by user');
+    const { message, usage: u, model: m } = await chat(messages, { tools: TOOLS, signal });
+    model = model || m;
+    if (u) {
+      usage.prompt_tokens += u.prompt_tokens || 0;
+      usage.completion_tokens += u.completion_tokens || 0;
+    }
+    const calls = message.tool_calls || [];
+    if (!calls.length) {
+      return { ok: true, text: (message.content || '').trim() || '(no reply)', steps, usage, model, rounds: round + 1 };
+    }
+    messages.push({ role: 'assistant', content: message.content || '', tool_calls: calls });
+    for (const call of calls) {
+      const name = call.function?.name;
+      let args = {};
+      try {
+        args = JSON.parse(call.function?.arguments || '{}');
+      } catch {
+        args = {};
+      }
+      let payload;
+      try {
+        payload = await toolbox.run(name, args);
+      } catch (err) {
+        payload = { error: String(err.message || err), stack: String(err.stack || '').split('\n').slice(0, 4) };
+        steps.push({ tool: name, args, error: payload.error });
+        try {
+          appendFileSync('app/data/assistant-errors.log', `${new Date().toISOString()} ${name} ${JSON.stringify(args)} :: ${err.stack}\n`);
+        } catch { /* logging is best effort */ }
+      }
       messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(payload) });
     }
   }
-
-  // Out of rounds: force a final answer instead of throwing everything away.
-  messages.push({
-    role: 'user',
-    content: '工具调用次数用完了。现在只输出最终 JSON：{"keep":[...],"note":"..."}，不要调用工具。',
-  });
-  try {
-    const { message } = await chat(messages, {});
-    const final = parseFinal(message.content);
-    if (final) {
-      const jobs = (final.keep || []).map((id) => byId.get(id)).filter(Boolean).map((j) => ({ ...j }));
-      return { ok: true, jobs, note: final.note || '', steps, usage, model, rounds: MAX_ROUNDS, forced: true };
-    }
-  } catch {
-    /* fall through */
-  }
-
-  return { ok: false, error: `gave up after ${MAX_ROUNDS} rounds`, steps, usage, model, partial: [...byId.values()].slice(0, 20) };
+  return { ok: false, error: `assistant gave up after ${MAX_ROUNDS} rounds`, steps, usage, model };
 }
