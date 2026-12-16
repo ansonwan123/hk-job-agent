@@ -331,6 +331,24 @@ export function ledger() {
   };
 }
 
+/** Escape hatch for the agent: one statement, read or write.
+ *  DDL (drop/alter/create/attach/pragma/vacuum) is refused; the ledger is not
+ *  protected here - the agent is trusted with the local file, same as the user.
+ */
+export function rawSql(statement, params = []) {
+  const text = String(statement || '').trim().replace(/;\s*$/, '');
+  if (!text) throw new Error('empty SQL');
+  if (/;/.test(text)) throw new Error('one statement at a time');
+  if (/^\s*(drop|alter|create|attach|detach|vacuum|pragma|replace|reindex|analyze)\b/i.test(text)) {
+    throw new Error('DDL / pragma is not allowed through sql');
+  }
+  const st = db.prepare(text);
+  const read = /^\s*(select|with|explain)\b/i.test(text);
+  if (read) return { rows: st.all(...params).slice(0, 200) };
+  const r = st.run(...params);
+  return { changes: Number(r.changes), lastInsertRowid: Number(r.lastInsertRowid) };
+}
+
 export function stats() {
   const c = S.counts.get();
   return {

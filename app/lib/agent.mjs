@@ -90,6 +90,25 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'sql',
+      description:
+        '在本地 SQLite 上执行一条 SQL（SELECT / INSERT / UPDATE / DELETE）。现有工具做不到的数据库操作都用它，例如按关键词删除岗位：' +
+        "DELETE FROM postings WHERE cluster IN (SELECT fingerprint FROM clusters WHERE lower(title) LIKE '%analyst%')；" +
+        "再删 clusters 里没有 postings 的行。禁止 DDL（DROP/ALTER/PRAGMA）。表：clusters(fingerprint,title,company,location,first_seen,last_seen)；" +
+        'postings(id,source,source_id,cluster,title,company,location,salary,url,posted,first_seen,last_seen)；applications(ledger,append-only)。',
+      parameters: {
+        type: 'object',
+        properties: {
+          sql: { type: 'string', description: '一条 SQL，参数用 ? 占位' },
+          params: { type: 'array', items: { type: 'string' }, description: '可选参数' },
+        },
+        required: ['sql'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'clean_jobs',
       description:
         '删除本地数据库里「超过 N 天没再见到」的岗位（last_seen 早于 N 天前）。用户说清理/删掉旧岗位时用它，不要用 search_jobs。先 dryRun 看数量。',
@@ -361,6 +380,10 @@ function makeToolbox(ctx) {
           const out = saveSelector(source, args.key, args.selector);
           payload = { ...out, matched };
           steps.push({ tool: name, source, key: args.key, matched });
+        } else if (name === 'sql') {
+          const out = store.rawSql(args.sql, Array.isArray(args.params) ? args.params : []);
+          payload = out;
+          steps.push({ tool: name, sql: String(args.sql || '').slice(0, 120), rows: out.rows ? out.rows.length : undefined, changes: out.changes });
         } else if (name === 'clean_jobs') {
           const days = Number(args.olderThanDays);
           if (!Number.isFinite(days) || days < 0) throw new Error('olderThanDays 必须是非负数字');
@@ -405,6 +428,7 @@ const ASSISTANT_SYSTEM = `你是 HK Job Agent 的助手，直接跟用户对话�
 - 用户要求做事（搜索、清理数据库、看页面结构、改 selector、查已存岗位）时，必须调用对应工具；
   **没有成功的工具返回，就不要说已经做了**。
 - 工具报错或 dryRun 只是统计时，如实说清楚，不要编造数字。
+- 任何其他数据库操作（按关键词删/找/改、统计）直接用 sql 工具写一条 SQL，不要说自己没有工具。
 - clean_jobs: olderThanDays + by。用户说「7 天内的岗位」→ olderThanDays=7, by='posted' 表示按发布时间；
   by='seen' 是本地 last_seen。先 dryRun:true 看数量，再真正执行，然后报告删了多少、剩多少。
 - 搜索类问题先看用户是否想要行动：要行动就 search_jobs；只问信息就 saved_jobs / clean_jobs(dryRun)。
