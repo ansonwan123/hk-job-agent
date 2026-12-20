@@ -6,6 +6,10 @@
  */
 import { CONFIG, matches } from './_shared.mjs';
 
+const JDB = CONFIG.jobsdb || {};
+const DEFAULT_SEARCH_URL = 'https://hk.jobsdb.com/jobs?keywords={q}';
+const DEFAULT_FALLBACK_URL = 'https://hk.jobsdb.com/{slug}-jobs';
+
 const CHALLENGE = /安全驗證|安全验证|Just a moment|challenge-platform|verify you are human|Checking your browser|正在執行安全驗證/i;
 
 const PROBE = `(() => {
@@ -46,10 +50,11 @@ const EXTRACT = `(() => {
 function urlsFor(q) {
   const enc = encodeURIComponent(q || '');
   const slug = String(q || '').trim().toLowerCase().replace(/\s+/g, '-');
-  const list = [];
-  if (CONFIG.jobsdb.searchUrl) list.push(CONFIG.jobsdb.searchUrl.replace('{q}', enc));
-  if (slug && CONFIG.jobsdb.fallbackUrl) list.push(CONFIG.jobsdb.fallbackUrl.replace('{slug}', slug));
-  return list;
+  const searchUrl = JDB.searchUrl || DEFAULT_SEARCH_URL;
+  const fallbackUrl = JDB.fallbackUrl || DEFAULT_FALLBACK_URL;
+  const list = [searchUrl.replace('{q}', enc)];
+  if (slug) list.push(fallbackUrl.replace('{slug}', slug));
+  return [...new Set(list)];
 }
 
 const DETAIL_TEXT = `(() => {

@@ -9,6 +9,10 @@
   "searchedHistoryRetentionDays": 7,
   "maxJobAgeDays": 7,
   "maxPagesPerKeyword": 8,
+  "jobsdb": {
+    "searchUrl": "https://hk.jobsdb.com/jobs?keywords={q}",
+    "fallbackUrl": "https://hk.jobsdb.com/{slug}-jobs"
+  },
   "draftOnly": true,
   "allowedRecipients": ["you@example.edu.hk"],
   "sendRatePerMinute": 3,

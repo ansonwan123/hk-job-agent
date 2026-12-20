@@ -196,10 +196,13 @@
   <!-- TAB 2: EMAIL APPROVAL GATE -->
   <div class="pane" id="pane-email">
     <div class="toolbar">
-      <span id="emailSummary">Synced SQLite job drafts (only checked Approve items will be sent)</span>
+      <span id="emailSummary">Synced job drafts. Check drafts to send, refine with AI using your CV, then send.</span>
       <div class="spacer"></div>
+      <button id="selectAllEmail" class="mini">Select All</button>
+      <button id="refineEmails" class="mini">Refine with AI</button>
+      <button id="clearEmails" class="mini">Clear Emails</button>
       <button id="refreshEmail" class="mini">Refresh Queue</button>
-      <button id="sendApproved" class="primary">Send Approved Emails</button>
+      <button id="sendApproved" class="primary">Send Selected Emails</button>
     </div>
     <div id="emailResults" style="margin-bottom:10px"></div>
     <div id="emailList"></div>
@@ -531,20 +534,35 @@ async function loadEmailQueue() {
     box.innerHTML = '<div class="empty">No job drafts queued yet. Run a search in Tab 1 first.</div>';
     return;
   }
-  box.innerHTML = state.emailQueue.map((item) => `
+  box.innerHTML = state.emailQueue.map((item) => {
+    const draftBadge = item.sent
+      ? ''
+      : item.refined
+        ? '<span class="badge st-ok">AI REFINED</span>'
+        : item.refineError
+          ? `<span class="badge st-warn" title="${esc(item.refineError)}">REFINE FAILED</span>`
+          : '<span class="badge st-warn">TEMPLATE</span>';
+    const editedBadge = item.edited ? '<span class="badge">EDITED</span>' : '';
+    const refineError = item.refineError
+      ? `<div class="errline" style="margin-top:4px">${esc(item.refineError)}</div>`
+      : '';
+    return `
     <div class="card">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
         <input type="checkbox" data-approve="${esc(item.key)}" ${item.approved ? 'checked' : ''} ${item.sent ? 'disabled' : ''} />
         <b>${esc(item.title)} - ${esc(item.company)}</b>
-        <span class="badge">${item.sent ? 'SENT' : (item.approved ? 'APPROVED' : 'PENDING')}</span>
+        ${draftBadge}
+        ${editedBadge}
         <div class="spacer"></div>
         <a class="open" href="${esc(item.url || '#')}" target="_blank">View Job</a>
       </div>
       <div class="field"><label>Recipient Email</label><input data-to="${esc(item.key)}" value="${esc(item.to || '')}" ${item.sent ? 'disabled' : ''} /></div>
       <div class="field"><label>Subject</label><input data-subj="${esc(item.key)}" value="${esc(item.subject || '')}" ${item.sent ? 'disabled' : ''} /></div>
       <div class="field"><label>Body</label><textarea rows="4" data-body="${esc(item.key)}" ${item.sent ? 'disabled' : ''}>${esc(item.body || '')}</textarea></div>
+      ${refineError}
     </div>
-  `).join('');
+  `;
+  }).join('');
 
   box.querySelectorAll('[data-approve]').forEach((el) => {
     el.onchange = () => updateDraft(el.dataset.approve, { approved: el.checked });
@@ -561,6 +579,11 @@ async function loadEmailQueue() {
 }
 
 async function updateDraft(key, patch) {
+  const item = state.emailQueue.find((x) => x.key === key);
+  if (item) {
+    Object.assign(item, patch);
+    if (patch.subject !== undefined || patch.body !== undefined) item.edited = true;
+  }
   await fetch('/api/email/update', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -568,18 +591,107 @@ async function updateDraft(key, patch) {
   });
 }
 
+function checkedEmailKeys() {
+  return [...document.querySelectorAll('#emailList [data-approve]:checked')].map((el) => el.dataset.approve);
+}
+
 $('#refreshEmail').onclick = loadEmailQueue;
+
+$('#selectAllEmail').onclick = async () => {
+  const keys = state.emailQueue.filter((item) => !item.sent).map((item) => item.key);
+  if (!keys.length) return;
+  const r = await fetch('/api/email/approve-bulk', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ keys, approved: true }),
+  }).then((x) => x.json());
+  if (!r.ok) {
+    $('#emailResults').innerHTML = `<div class="errline">${esc(r.error || 'Could not select emails')}</div>`;
+    return;
+  }
+  await loadEmailQueue();
+};
+
+$('#clearEmails').onclick = async () => {
+  const keys = checkedEmailKeys();
+  if (!keys.length) {
+    $('#emailResults').innerHTML = '<div class="errline">Check at least one email to clear.</div>';
+    return;
+  }
+  if (!confirm(`Remove ${keys.length} checked email(s) from the queue? They will not be re-added.`)) return;
+  const r = await fetch('/api/email/delete', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ keys }),
+  }).then((x) => x.json());
+  if (!r.ok) {
+    $('#emailResults').innerHTML = `<div class="errline">${esc(r.error || 'Could not clear emails')}</div>`;
+    return;
+  }
+  $('#emailResults').innerHTML = `<div class="okline">Removed ${r.deleted || keys.length} email(s) from the queue.</div>`;
+  await loadEmailQueue();
+};
+
+$('#refineEmails').onclick = async () => {
+  let keys = checkedEmailKeys();
+  if (!keys.length) {
+    keys = state.emailQueue.filter((item) => !item.sent && !item.refined).map((item) => item.key);
+  }
+  if (!keys.length) {
+    $('#emailResults').innerHTML = '<div class="errline">No unrefined drafts to refine. Check a draft or queue new jobs first.</div>';
+    return;
+  }
+
+  const editedCount = state.emailQueue.filter((item) => keys.includes(item.key) && item.edited).length;
+  if (editedCount && !confirm(`${editedCount} selected draft(s) have manual edits. Replace their subject and body with AI output?`)) return;
+
+  const btn = $('#refineEmails');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Refining...';
+  $('#emailResults').innerHTML = `<div class="okline">Refining ${keys.length} draft(s) with AI. This can take a minute...</div>`;
+  try {
+    const r = await fetch('/api/email/refine', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keys }),
+    }).then((x) => x.json());
+    if (!r.ok) {
+      $('#emailResults').innerHTML = `<div class="errline">${esc(r.error)}</div>`;
+      return;
+    }
+    const results = r.results || [];
+    const ok = results.filter((x) => x.ok).length;
+    const failed = results.filter((x) => !x.ok);
+    const head = `<div class="${ok ? 'okline' : 'errline'}">Refined ${ok} of ${results.length} draft(s) with AI using ${r.cvChars || 0} CV characters.</div>`;
+    $('#emailResults').innerHTML =
+      head + failed.map((x) => `<div class="errline">${esc(x.company)}: ${esc(x.message)}</div>`).join('');
+    await loadEmailQueue();
+  } catch (err) {
+    $('#emailResults').innerHTML = `<div class="errline">${esc(String(err.message || err))}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+};
+
 $('#sendApproved').onclick = async () => {
+  const approved = state.emailQueue.filter((item) => item.approved && !item.sent);
+  const unrefined = approved.filter((item) => !item.refined);
+  if (unrefined.length && !confirm(`${unrefined.length} selected draft(s) are still templates and have not been refined with AI. Send anyway?`)) return;
+
   $('#emailResults').innerHTML = 'Checking settings and dispatching approved emails...';
   const r = await fetch('/api/email/send', { method: 'POST' }).then((x) => x.json());
   if (!r.ok) {
     $('#emailResults').innerHTML = `<div class="errline">${esc(r.error)}</div>`;
     return;
   }
-  $('#emailResults').innerHTML = (r.results || [])
+  const warnings = (r.warnings || []).map((w) => `<div class="errline">${esc(w)}</div>`).join('');
+  const results = (r.results || [])
     .map((x) => `<div class="${x.ok ? 'okline' : 'errline'}">${esc(x.company)}: ${esc(x.message)}</div>`)
     .join('');
-  loadEmailQueue();
+  $('#emailResults').innerHTML = warnings + results;
+  await loadEmailQueue();
 };
 
 async function loadSettings() {

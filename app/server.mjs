@@ -20,7 +20,8 @@ import * as cdp from './lib/cdp.mjs';
 import { applyToJob, answersSnapshot, flowAvailable } from './lib/apply.mjs';
 import { contactJob } from './lib/contact.mjs';
 import { runAgent } from './lib/agent.mjs';
-import { llmAvailable, llmConfig } from './lib/llm.mjs';
+import { chat, llmAvailable, llmConfig } from './lib/llm.mjs';
+import { readCvText } from './lib/cv.mjs';
 import * as chatStore from './lib/chat.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -29,6 +30,7 @@ const DATA = join(HERE, 'data');
 const SHOTS = join(DATA, 'shots');
 const LOCAL_CFG_PATH = join(HERE, 'config.local.json');
 const APPROVAL_STORE_PATH = join(DATA, 'email-approval-queue.json');
+const SUPPRESSED_STORE_PATH = join(DATA, 'email-approval-suppressed.json');
 
 const ADAPTERS = [
   (await import('./adapters/jobsdb.mjs')).default,
@@ -383,15 +385,49 @@ function sendSmtpMail({ host, port, user, pass, from, to, subject, body, attachm
 
 // --------------------------------------------------------- Approval Queue Sync
 
+function readSuppressed() {
+  const raw = readJsonSafe(SUPPRESSED_STORE_PATH, {});
+  if (Array.isArray(raw)) return new Set(raw.filter(Boolean));
+  if (Array.isArray(raw.keys)) return new Set(raw.keys.filter(Boolean));
+  return new Set(Object.keys(raw).filter((key) => raw[key]));
+}
+
+function addSuppressed(keys) {
+  const set = readSuppressed();
+  for (const key of keys || []) if (key) set.add(key);
+  writeJsonSafe(SUPPRESSED_STORE_PATH, { keys: [...set].sort() });
+  return set;
+}
+
 function syncApprovalQueueFromClusters(clusters) {
   const queue = readJsonSafe(APPROVAL_STORE_PATH, {});
+  const suppressed = readSuppressed();
   const cfg = mergedSettings();
   const skillsStr = (cfg.profile.skills || []).slice(0, 8).join(', ') || 'Python, SQL, Machine Learning, LLM';
   let added = 0;
+  let removed = 0;
+
+  // Cleared/sent jobs are permanently suppressed and must not come back.
+  for (const key of Object.keys(queue)) {
+    if (suppressed.has(key)) {
+      delete queue[key];
+      removed++;
+    }
+  }
+
+  // Migrate drafts created before AI refinement existed.
+  for (const item of Object.values(queue)) {
+    if (item.refined === undefined) item.refined = false;
+    if (item.draftSource === undefined) item.draftSource = 'template';
+    if (item.refinedAt === undefined) item.refinedAt = null;
+    if (item.refineError === undefined) item.refineError = null;
+    if (item.edited === undefined) item.edited = false;
+    if (item.language === undefined) item.language = null;
+  }
 
   for (const c of clusters) {
     const key = c.fingerprint;
-    if (!key || queue[key]) continue;
+    if (!key || queue[key] || suppressed.has(key)) continue;
     const primary = (c.postings && c.postings[0]) || {};
     const role = c.title || 'AI / Machine Learning Role';
     const company = c.company || 'Hiring Team';
@@ -413,11 +449,219 @@ function syncApprovalQueueFromClusters(clusters) {
       approved: false,
       sent: false,
       sentAt: null,
+      refined: false,
+      draftSource: 'template',
+      refinedAt: null,
+      refineError: null,
+      edited: false,
+      language: null,
     };
     added++;
   }
   writeJsonSafe(APPROVAL_STORE_PATH, queue);
-  return { queue: Object.values(queue), added };
+  return { queue: Object.values(queue), added, removed };
+}
+
+// ------------------------------------------------------- LLM Draft Refinement
+
+function parseDraftResponse(content) {
+  let text = String(content || '').trim();
+  text = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+
+  const coerce = (obj) => {
+    if (!obj || typeof obj !== 'object') return null;
+    const subject = String(obj.subject || '').trim();
+    const body = String(obj.body || '').trim();
+    return subject && body ? { subject, body } : null;
+  };
+
+  try {
+    const parsed = coerce(JSON.parse(text));
+    if (parsed) return parsed;
+  } catch {
+    /* try harder below */
+  }
+
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    try {
+      const parsed = coerce(JSON.parse(text.slice(start, end + 1)));
+      if (parsed) return parsed;
+    } catch {
+      /* fall through */
+    }
+  }
+
+  const match = text.match(/^\s*Subject\s*:\s*(.+)$/im);
+  if (match) {
+    const body = text.slice(match.index + match[0].length).replace(/^\s*\n/, '').trim();
+    if (body) return { subject: match[1].trim(), body };
+  }
+  return null;
+}
+
+function countCjk(text) {
+  return (String(text || '').match(/[\u3400-\u9fff]/g) || []).length;
+}
+
+function draftLanguage(role, jd) {
+  const chinese = countCjk(role) > 0 || countCjk(jd) > 0;
+  if (chinese) {
+    return {
+      code: 'zh',
+      label: 'Chinese',
+      instruction:
+        'The job title or job advertisement is in Chinese. Write the ENTIRE subject and body in Chinese, ' +
+        'using the same Chinese script as the job ad (Simplified or Traditional). Use a natural Chinese business email: ' +
+        'Chinese greeting (e.g. 尊敬的招聘经理：), Chinese sign-off, and no English sentences. ' +
+        'Aim for roughly 300-450 Chinese characters. ' +
+        'The only Latin text allowed is the candidate email address and proper nouns normally written in Latin letters.',
+    };
+  }
+  return {
+    code: 'en',
+    label: 'English',
+    instruction:
+      'The job title and job advertisement are not in Chinese. Write the ENTIRE subject and body in English. ' +
+      'Use a standard English greeting (e.g. "Dear Hiring Manager,") and English sign-off. Do not write the email in Chinese.',
+  };
+}
+
+async function refineQueueItem(item, cfg, cvText) {
+  const context = store.draftContext(item.key);
+  const descriptions = (context?.postings || [])
+    .map((p) => String(p.description || '').trim())
+    .filter(Boolean);
+  const jd = [...new Set(descriptions)].join('\n\n---\n\n').slice(0, 7000);
+  const role = item.title || context?.title || 'the advertised role';
+  const company = item.company || context?.company || 'your company';
+  const location = context?.location || 'Hong Kong';
+  const url = item.url || context?.postings?.[0]?.url || '';
+  const skills = (cfg.profile.skills || []).join(', ') || 'not specified';
+  const language = draftLanguage(role, jd);
+
+  const system = [
+    'You are an expert career coach writing one job-application email.',
+    'Use ONLY facts explicitly present in the candidate profile, skills list, and CV text supplied by the user.',
+    'Never invent employers, degrees, certifications, metrics, or experience. If the CV does not prove a skill, do not claim it.',
+    'Match the candidate to the job requirements, but stay strictly truthful and specific.',
+    'Return ONLY valid JSON with this exact shape: {"subject":"...","body":"..."}',
+    'Subject: a concise application subject, max 120 characters.',
+    'Body: 120-180 words, professional and warm, 3-4 short paragraphs.',
+    'Reference 2-4 specific job requirements the candidate genuinely matches. Mention the role and company.',
+    'Include one concrete, truthful achievement or project from the CV when relevant. State that the CV is attached.',
+    'Sign off with the candidate profile name, email, and phone. The profile name is authoritative even if the CV shows a different name. No placeholders like [Company] or [Skill].',
+    'The EMAIL LANGUAGE instruction in the user message is mandatory. Write BOTH the subject and body in that language. Never mix languages.',
+  ].join(' ');
+
+  const user = [
+    `EMAIL LANGUAGE REQUIREMENT`,
+    language.instruction,
+    '',
+    `CANDIDATE PROFILE`,
+    `Name: ${cfg.profile.fullName || 'Candidate'}`,
+    `Email: ${cfg.profile.email || ''}`,
+    `Phone: ${cfg.profile.phone || ''}`,
+    `Configured skills: ${skills}`,
+    '',
+    `CV TEXT`,
+    cvText,
+    '',
+    `JOB ADVERTISEMENT`,
+    `Title: ${role}`,
+    `Company: ${company}`,
+    `Location: ${location}`,
+    url ? `URL: ${url}` : '',
+    '',
+    jd || 'No full job description was stored; use the title and company to tailor the email.',
+    '',
+    `Write the application email now in ${language.label}. Return only the JSON object.`,
+  ].filter((line) => line !== undefined).join('\n');
+
+  const messages = [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
+  ];
+
+  let parsed = null;
+  let problem = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const correction =
+      attempt === 0
+        ? ''
+        : `\n\nCORRECTION: Your previous response did not satisfy the language requirement. Rewrite the entire subject and body in ${language.label} only.`;
+    const { message } = await chat(
+      [
+        messages[0],
+        { role: 'user', content: user + correction },
+      ],
+      { temperature: 0.4, maxTokens: 1200, timeoutMs: 90000 }
+    );
+
+    const candidate = parseDraftResponse(message?.content);
+    if (!candidate) {
+      problem = 'not a usable subject/body JSON object';
+      continue;
+    }
+    if (candidate.body.length < 80) {
+      problem = 'body too short';
+      continue;
+    }
+    if (language.code === 'zh' && countCjk(candidate.body) < 30) {
+      problem = 'the email body was not written in Chinese';
+      continue;
+    }
+    parsed = candidate;
+    break;
+  }
+
+  if (!parsed) {
+    throw new Error(`LLM did not return a usable ${language.label} draft (${problem || 'unknown reason'}).`);
+  }
+
+  return {
+    subject: parsed.subject.slice(0, 200),
+    body: parsed.body.slice(0, 9000),
+    language: language.code,
+  };
+}
+
+async function refineDrafts(keys, cfg, cvText) {
+  const queue = readJsonSafe(APPROVAL_STORE_PATH, {});
+  const targets = keys.map((key) => queue[key]).filter((item) => item && !item.sent);
+  const results = [];
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < targets.length) {
+      const item = targets[cursor++];
+      try {
+        const draft = await refineQueueItem(item, cfg, cvText);
+        const row = queue[item.key];
+        if (row) {
+          row.subject = draft.subject;
+          row.body = draft.body;
+          row.refined = true;
+          row.draftSource = 'llm';
+          row.refinedAt = new Date().toISOString();
+          row.refineError = null;
+          row.edited = false;
+          row.language = draft.language;
+        }
+        results.push({ key: item.key, company: item.company, ok: true, message: 'Refined with AI' });
+      } catch (err) {
+        const row = queue[item.key];
+        if (row) row.refineError = String(err.message || err);
+        results.push({ key: item.key, company: item.company, ok: false, message: String(err.message || err) });
+      }
+    }
+  };
+
+  const concurrency = Math.min(3, Math.max(1, targets.length));
+  await Promise.all(Array.from({ length: concurrency }, worker));
+  writeJsonSafe(APPROVAL_STORE_PATH, queue);
+  return results;
 }
 
 // ---------------------------------------------------------------- HTTP helpers
@@ -706,7 +950,8 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/email/queue' && req.method === 'GET') {
       const synced = syncApprovalQueueFromClusters(store.listClusters({ limit: 200 }));
-      return json(res, 200, { queue: synced.queue });
+      const suppressed = readSuppressed();
+      return json(res, 200, { queue: synced.queue.filter((item) => !suppressed.has(item.key)) });
     }
 
     if (url.pathname === '/api/email/update' && req.method === 'POST') {
@@ -714,12 +959,73 @@ const server = http.createServer(async (req, res) => {
       const queue = readJsonSafe(APPROVAL_STORE_PATH, {});
       if (b.key && queue[b.key]) {
         if (b.to !== undefined) queue[b.key].to = String(b.to).trim();
-        if (b.subject !== undefined) queue[b.key].subject = String(b.subject);
-        if (b.body !== undefined) queue[b.key].body = String(b.body);
+        if (b.subject !== undefined) {
+          queue[b.key].subject = String(b.subject);
+          queue[b.key].edited = true;
+        }
+        if (b.body !== undefined) {
+          queue[b.key].body = String(b.body);
+          queue[b.key].edited = true;
+        }
         if (b.approved !== undefined) queue[b.key].approved = Boolean(b.approved);
         writeJsonSafe(APPROVAL_STORE_PATH, queue);
       }
       return json(res, 200, { ok: true, queue: Object.values(queue) });
+    }
+
+    if (url.pathname === '/api/email/approve-bulk' && req.method === 'POST') {
+      const b = await body(req);
+      const queue = readJsonSafe(APPROVAL_STORE_PATH, {});
+      const keys = Array.isArray(b.keys) ? b.keys : [];
+      const approve = b.approved !== false;
+      let changed = 0;
+      for (const key of keys) {
+        const item = queue[key];
+        if (item && !item.sent && item.approved !== approve) {
+          item.approved = approve;
+          changed++;
+        }
+      }
+      if (changed) writeJsonSafe(APPROVAL_STORE_PATH, queue);
+      return json(res, 200, { ok: true, changed, queue: Object.values(queue) });
+    }
+
+    if (url.pathname === '/api/email/delete' && req.method === 'POST') {
+      const b = await body(req);
+      const queue = readJsonSafe(APPROVAL_STORE_PATH, {});
+      const keys = (Array.isArray(b.keys) ? b.keys : []).filter((key) => queue[key]);
+      for (const key of keys) delete queue[key];
+      if (keys.length) {
+        addSuppressed(keys);
+        writeJsonSafe(APPROVAL_STORE_PATH, queue);
+      }
+      return json(res, 200, { ok: true, deleted: keys.length, queue: Object.values(queue) });
+    }
+
+    if (url.pathname === '/api/email/refine' && req.method === 'POST') {
+      if (!llmAvailable()) return json(res, 400, { ok: false, error: 'No LLM API key. Add one in Settings first.' });
+      const b = await body(req);
+      const queue = readJsonSafe(APPROVAL_STORE_PATH, {});
+      const keys = (Array.isArray(b.keys) ? b.keys : []).filter((key) => queue[key] && !queue[key].sent);
+      if (!keys.length) return json(res, 400, { ok: false, error: 'No drafts selected for refinement.' });
+
+      const cfg = mergedSettings();
+      const cv = readCvText(cfg.email.cvPath);
+      if (cv.error) return json(res, 400, { ok: false, error: cv.error });
+
+      try {
+        const results = await refineDrafts(keys, cfg, cv.text);
+        const updated = readJsonSafe(APPROVAL_STORE_PATH, {});
+        return json(res, 200, {
+          ok: true,
+          results,
+          queue: Object.values(updated),
+          cvChars: cv.text.length,
+          cvCached: cv.cached,
+        });
+      } catch (err) {
+        return json(res, 500, { ok: false, error: String(err.message || err) });
+      }
     }
 
     if (url.pathname === '/api/email/send' && req.method === 'POST') {
@@ -729,23 +1035,31 @@ const server = http.createServer(async (req, res) => {
 
       const queue = readJsonSafe(APPROVAL_STORE_PATH, {});
       const targets = Object.values(queue).filter((item) => item.approved && !item.sent);
-      if (!targets.length) return json(res, 400, { ok: false, error: 'No approved unsent drafts selected.' });
+      if (!targets.length) return json(res, 400, { ok: false, error: 'No selected unsent drafts.' });
+
+      const warnings = [];
+      const unrefined = targets.filter((item) => !item.refined).length;
+      if (unrefined) {
+        warnings.push(`${unrefined} selected draft(s) are still templates and have not been refined with AI.`);
+      }
 
       const allowSet = new Set((cfg.allowedRecipients || []).map((x) => x.toLowerCase()));
       const results = [];
+      const removeKeys = [];
 
       for (const item of targets) {
         const to = String(item.to || '').trim();
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) {
-          results.push({ key: item.key, company: item.company, ok: false, message: 'Invalid or empty recipient email address' });
+          results.push({ key: item.key, company: item.company, ok: false, message: 'Invalid or empty recipient email address (kept for retry)' });
           continue;
         }
         if (allowSet.size > 0 && !allowSet.has(to.toLowerCase())) {
-          results.push({ key: item.key, company: item.company, ok: false, message: `${to} is not in allowedRecipients allowlist` });
+          results.push({ key: item.key, company: item.company, ok: false, message: `${to} is not in allowedRecipients allowlist (kept for retry)` });
           continue;
         }
         if (cfg.dryRun) {
-          results.push({ key: item.key, company: item.company, ok: true, message: `[DRY RUN] Simulated email to ${to}` });
+          removeKeys.push(item.key);
+          results.push({ key: item.key, company: item.company, ok: true, message: `[DRY RUN] Simulated email to ${to} and removed from queue` });
           continue;
         }
         try {
@@ -760,16 +1074,19 @@ const server = http.createServer(async (req, res) => {
             body: item.body,
             attachmentPath: cfg.cvPath,
           });
-          queue[item.key].sent = true;
-          queue[item.key].sentAt = new Date().toISOString();
-          results.push({ key: item.key, company: item.company, ok: true, message: `Sent live email to ${to}` });
+          removeKeys.push(item.key);
+          results.push({ key: item.key, company: item.company, ok: true, message: `Sent live email to ${to} and removed from queue` });
         } catch (err) {
-          results.push({ key: item.key, company: item.company, ok: false, message: String(err.message || err) });
+          results.push({ key: item.key, company: item.company, ok: false, message: `${String(err.message || err)} (kept for retry)` });
         }
       }
 
+      if (removeKeys.length) {
+        for (const key of removeKeys) delete queue[key];
+        addSuppressed(removeKeys);
+      }
       writeJsonSafe(APPROVAL_STORE_PATH, queue);
-      return json(res, 200, { ok: true, results, queue: Object.values(queue) });
+      return json(res, 200, { ok: true, results, warnings, queue: Object.values(queue) });
     }
 
     // ---- Search & Agent Routes ------------------------------------------

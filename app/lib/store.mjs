@@ -75,6 +75,7 @@ export function init(path) {
     recentClusters: db.prepare('SELECT * FROM clusters ORDER BY last_seen DESC LIMIT ?'),
     searchClusters: db.prepare('SELECT * FROM clusters WHERE title LIKE ? OR company LIKE ? ORDER BY last_seen DESC LIMIT ?'),
     postingsByCluster: db.prepare('SELECT source, source_id, url, posted, salary FROM postings WHERE cluster = ? ORDER BY source'),
+    postingsDetail: db.prepare('SELECT source, source_id, url, posted, salary, description FROM postings WHERE cluster = ? ORDER BY source'),
     counts: db.prepare('SELECT (SELECT COUNT(*) FROM clusters) AS clusters, (SELECT COUNT(*) FROM postings) AS postings'),
     sourcesSeen: db.prepare('SELECT source, COUNT(*) AS n FROM postings GROUP BY source ORDER BY n DESC'),
     recentRuns: db.prepare('SELECT * FROM runs ORDER BY id DESC LIMIT ?'),
@@ -175,6 +176,24 @@ export function clustersByIds(ids) {
 
 export function postingFor(fingerprint, source) {
   return S.postingsByCluster.all(fingerprint).find((p) => p.source === source) || null;
+}
+
+/** Job-ad context used when an LLM rewrites an application email. */
+export function draftContext(fingerprint) {
+  const cluster = S.getCluster.get(fingerprint);
+  if (!cluster) return null;
+  return {
+    fingerprint: cluster.fingerprint,
+    title: cluster.title,
+    company: cluster.company,
+    location: cluster.location,
+    postings: S.postingsDetail.all(fingerprint).map((p) => ({
+      source: p.source,
+      url: p.url,
+      salary: p.salary,
+      description: p.description || '',
+    })),
+  };
 }
 
 export function recordApplication(app) {
